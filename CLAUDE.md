@@ -33,35 +33,74 @@ y su calculado no cuadran, eso es información sobre el archivo, y se enseña co
 aviso — no se corrige por lo bajo. **El visor no arregla presupuestos, los
 delata.**
 
-## El cálculo replica a Presto, vía `~K`
+## El cálculo replica a Presto (y a la norma), vía `~K`
 
 Implementado y verificado contra BC3manager: mismo PEM al céntimo en los cinco
 presupuestos de prueba originales (todos de Presto). Nada de constantes en el código — los decimales y los
 coeficientes salen del `~K` del propio archivo. Si no hay `~K`, `K.activo` queda
 en `false` y se calcula a precisión alta sin redondear.
 
-- **Campo 1**: decimales, en el orden `1 DecDet · 2 DecCantMed · 3 DecCantRend ·
-  4 DecImp · 5 DecNat · 6 DecPar · 7 Dec`. Ese orden no está claro en la norma;
-  es el que BC3manager verificó empíricamente.
-- **Campo 2**: coeficientes `CI \ GG \ BI \ BAJA \ IVA` en %. Al PEM solo le
-  afecta el CI, que se aplica por partida: `redondear(CD × (1+CI), DUO)`.
-- **Campo 3**: formato completo y preferente según FIEBDC-2016, en el orden
-  `DRC DC _ DFS DRS _ DUO DI DES DN DD DS DSP DEC` — **con dos huecos vacíos**.
-  Trae además los decimales de medición (DN, DD, DS, DSP) que el campo 1 no
-  tiene. Sobrescribe al campo 1.
-- **DN y DD** (decimales de las unidades y de las dimensiones de una línea de
-  medición) se leen de los dos sitios: las dos primeras casillas del campo 1,
-  en el orden de la norma (pendiente 4), y las posiciones 9 y 10 del campo 3.
-  Vacío o negativo, ese factor no se redondea; si los dos campos se
-  contradicen, tampoco. Es el caso de Presto, que deja DN vacío en el campo 1 y
-  escribe 2 en el campo 3, y no redondea las unidades: Alqueria `332.0040` mide
-  con `-3.1415` (π) y Portocolom `004333` con `-0.006`, y el total que escribe
-  Presto solo sale así.
+La lectura está en `regK()`, comentada casilla a casilla, y explicada para el
+usuario en `docs/formato-bc3.md`, apartado 5.
 
-Cadena de redondeo de la descomposición: precio básico a DES → subtotal a DI →
-precio de partida a DUO → CI encima → importe = precio × **cantidad declarada** →
-capítulos = suma de sus hijos. La medición recalculada desde las líneas no entra
-en el importe: es una comprobación (ver «Cantidad, importe y medición»).
+- **Campo 1**: `DN \ DD \ DS \ DR \ DI \ DP \ DC \ DM \ DIVISA`, en el orden de la
+  norma (idéntico en 2016, 2020 y 2024). La casilla 3 (DS) vale también para el
+  parcial de medición; la 4 (DR) para rendimiento y factor; la 6 (DP) se lee como
+  precio de un recurso (DES), porque el campo 1 no tiene casilla para eso y en
+  los 9 presupuestos con los dos campos la 6 coincide siempre con DES; la 7 (DC)
+  como precio de partida y de compuesto. El orden «DecDet, DecCantMed…» que traía
+  BC3manager no está en ninguna norma.
+- **Campo 2**: coeficientes `CI \ GG \ BI \ BAJA \ IVA` en %. Al PEM solo le
+  afecta el CI, que se aplica por partida.
+- **Campo 3**: preferente, `DRC DC _ DFS DRS _ DUO DI DES DN DD DS DSP DEC` —
+  **con dos huecos** (DRO y DFO, suprimidos en 2007). Si un archivo de 2007 o
+  posterior lo escribe sin huecos (12 casillas, como el ejemplo de la propia
+  norma), se insertan. DRC se lee pero no se usa: el ejemplo oficial dice que no
+  lo usa.
+- **Negativos**: la norma los define como un máximo de decimales; para calcular
+  es lo mismo que redondear a ese número, así que se usa su valor absoluto.
+- **DN y DD** (unidades y dimensiones de una línea de medición): si los dos
+  campos se contradicen, no se redondea. Es el caso de Presto, que deja DN vacío
+  en el campo 1 y escribe 2 en el campo 3, y no redondea las unidades: Alqueria
+  `332.0040` mide con `-3.1415` (π) y Portocolom `004333` con `-0.006`, y el
+  total que escribe Presto solo sale así. Su manual lo confirma.
+- Las casillas que se contradicen entre los dos campos se enseñan en la barra
+  de datos («Decimales ~K: N no coinciden»): es información sobre el archivo.
+
+### Dos cadenas de redondeo: Presto y la norma
+
+El ejemplo oficial (`docs/referencias/FIEBDC/2024/Documentos-complementarios/RegistroK_ejemplo/`,
+copiado al banco como `tests/presupuestos/FIEBDC2007 - Presupuesto ejemplo RegistroK.bc3`)
+y Presto **no redondean igual aunque el `~K` diga lo mismo**: Alqueria y el
+ejemplo tienen DI 4 y DUO 2, y Presto calcula el CI sobre el CD a 2 decimales
+(8,8638 → 8,86 → 9,39) mientras el ejemplo lo hace sobre el CD a 4. Así que
+`CADENAS` en el código tiene dos, y se elige por el programa del `~V`
+(`/presto/i` → Presto; el resto → norma):
+
+| Paso | Presto | Norma (ejemplo oficial) |
+|---|---|---|
+| Cantidad de línea | factor × rendimiento → DRS | factor → DFS, rendimiento → DRS, producto → DRS |
+| Precio de un compuesto dentro de otro | su CD | su CD → DEC (58,6179 → 58,618) |
+| Línea `%` | cantidad implícita = base × coef ÷ precio_% → DRS, × precio_% | base × coef → DI |
+| Coste directo (CD) | → DUO | → DI |
+| Precio con CI | CD × (1 + CI) → DUO | CD + (CD × CI → DI) → DUO, también con CI 0 |
+| Cantidad en el capítulo | tal cual | factor → DFS, rendimiento → DS, producto → DS |
+| Importe | precio × cantidad → DC | igual |
+
+Con la cadena de la norma, el ejemplo oficial cuadra entero (partidas 98,3980,
+capítulos 24.165,05 y 6.334,84, PEM 30.499,89). Cada paso se probó por separado
+en el banco: en el ejemplo hacen falta todos salvo el factor; en Arquímedes, la
+línea `%` (Palma47 pasa de 221 a 1.656 de 1.656 precios); en TCQ, el CD a DI y
+el precio redondeado a DUO aunque el CI sea 0. A los archivos de Presto no se
+les cambió nada.
+
+**Qué declara el `~C` de una partida** (`K.cPartida`): el CD en Presto y en la
+norma; el **precio con CI, a DUO, en TCQ 5** (Llar d'infants: 281 de 347 así,
+2 contra el CD). TCQ 6 escribe otra cosa que no se sabe (pendiente 6).
+
+El importe usa siempre la **cantidad declarada**, y la medición recalculada desde
+las líneas no entra en el importe: es una comprobación (ver «Cantidad, importe y
+medición»).
 
 Tres cosas que cuestan caro descubrir solas:
 
@@ -72,7 +111,7 @@ Tres cosas que cuestan caro descubrir solas:
   El total con CI va en el desglose del panel de detalle.
   Contrastado sobre las 681 partidas con descomposición de los cinco presupuestos
   de prueba originales, todos de Presto: **ni una sola trae el CI en el `~C`**.
-  Ojo: **TCQ sí parece traerlo** (ver pendiente 6). Lo mismo dice BC3manager, que compara el `~C`
+  Ojo: **TCQ 5 sí lo trae**, a DUO (ver «Dos cadenas de redondeo»). Lo mismo dice BC3manager, que compara el `~C`
   contra el precio recalculado «con CI si es capítulo»
   (`docs/auditoria/spec-script-comparacion.md`).
 - **El `~C` de un capítulo sí lleva el importe con CI** — es la suma de los
@@ -362,24 +401,13 @@ decimales y redondean a *d*, así que el empate es inalcanzable y el redondeo
 borra el ruido. Y BC3manager acumula en float, así que ya no coincidimos con él
 en estos casos; la razón es nuestra, y el `~C` de los archivos lo respalda.
 
-**4. El orden del campo 1 del `~K` no es el que dice la norma.** Arriba está
-escrito que ese orden «no está claro en la norma» y que se usa el que BC3manager
-verificó empíricamente. En FIEBDC-3/2024 sí está, y explícito:
-`DN \ DD \ DS \ DR \ DI \ DP \ DC \ DM \ DIVISA`, o sea partes iguales,
-dimensiones, total de medición, rendimiento, importe de línea, suma de costes
-directos, precio total del concepto (CD+CI) e importe de medición × precio.
-`regK()` lo reparte de otra manera y no coincide en cuatro de las ocho
-posiciones (DN y DD ya se leen en el orden de la norma; el resto, todavía no). En los cinco ejemplos da igual —todas las cifras valen 2 salvo la del
-rendimiento, que las dos lecturas colocan en el mismo sitio— pero con un archivo
-que use valores distintos por parámetro leeríamos mal. El campo 3 sí lo leemos
-bien: verificado casilla por casilla contra el presupuesto oficial calculado de
-`docs/referencias/FIEBDC/2024/Documentos-complementarios/RegistroK_ejemplo/`, coincide en las once
-posiciones que ese PDF anota.
-
-Esto además desmonta el motivo escrito en el pendiente 2. El archivo de Costitx
-**sí declara DN y DD**: son las dos primeras cifras del campo 1. La primera va
-vacía (las unidades no se redondean) y la segunda declara 2. El redondeo de
-medición que aplicamos sale de ahí.
+**4. ~~El orden del campo 1 del `~K`~~ — HECHO (01-12-2026).** `regK()` lee
+los dos campos en el orden de la norma (ver «El cálculo…», arriba), y la cadena
+de la norma reproduce entero el ejemplo oficial de FIEBDC. Lo que cambió en el
+banco: el Anexo 66.03.01 (Presto 11) pasa de 96 a 128 de 128 mediciones, porque
+el parcial se redondeaba con DD (2) y no con DS (8); el banco Palma47 de
+Arquímedes, de 221 a 1.656 de 1.656 precios (línea `%` como la norma); los TCQ,
+de 150 a 272 de 302 capítulos, y cuatro de los seis con el PEM al céntimo.
 
 **5. ~~Partidas tomadas por capítulos~~ — HECHO.** Lo destapó el banco de pruebas. En
 Bulevar Peguera, `VIO.2D160`, `VIOPOS6`, `13.05` y otras son partidas —tienen
@@ -414,19 +442,19 @@ Después se simplificó con lo que se vio en Presto 8.8: en un archivo que marca
 sus capítulos, sin `#` no hay capítulo, y la deducción por estructura (con el
 desempate por la unidad) queda para archivos sin ninguna marca.
 
-**6. Por investigar, según la línea base del 25-11-2026.** Tres grupos de
-precios de partida que no cuadran, sin analizar todavía:
+**6. Precios que no cuadran, por programa.** Actualizado el 01-12-2026:
 
-- **TCQ con CI.** En la llar d'infants (CI 10 %) el precio del archivo dividido
-  por el calculado da casi siempre 1,10 (`CAMEXT4G01`: 510,47 frente a 464,06).
-  Todo indica que **TCQ escribe el `~C` de la partida con el CI incluido**, al
-  revés que Presto. Si se confirma, la comparación de precios tiene que saber
-  qué programa generó el archivo.
-- **TCQ sin CI.** En Av. Tarragona (CI 0 %) el calculado sale un 5-6 % por
-  encima del archivo (`A1110024`: 58,59 frente a 62,11). Causa desconocida.
-- **Céntimos en Presto 11 y en el banco de Arquímedes.** Diferencias de 1 a 5
-  céntimos (`D02009`: 187,26 frente a 187,20). Huele a redondeo. Presto 11 no
-  trae campo 3 en el `~K`, así que puede estar ligado al pendiente 4.
+- ~~**TCQ 5 con CI.**~~ **Confirmado**: TCQ 5 escribe en el `~C` de la partida el
+  precio con CI, a DUO. El visor lo compara así (`K.cPartida`): PE_ND_SAN, 122 de
+  122; Llar d'infants, 214 de 257.
+- **TCQ 6.** Escribe el `~C` de la partida con 5 decimales, y no cuadra ni con el
+  CD ni con el precio con CI (Girona: 476 de 664 no cuadran con ninguno, pero sus
+  115 capítulos y el PEM sí). Qué declara, sin saber. En Av. Tarragona (CI 0 %) el
+  calculado sale un 5-6 % por encima del archivo (`A1110024`: 58,59 frente a
+  62,11).
+- **Presto 11 (Rafal Vell) y Arquímedes (EDAR Es Mercadal).** Rafal Vell, 48 de
+  237 precios y 24 de 184 capítulos; EDAR, 208 de 306 precios y 31 de 83
+  capítulos. Sin investigar. El banco Palma47 de Arquímedes ya cuadra entero.
 
 **7. ~~Fórmulas en las líneas de medición~~ — HECHO.** Se evalúan con
 `evaluarFormula()` y la fórmula vale también para las líneas siguientes, como

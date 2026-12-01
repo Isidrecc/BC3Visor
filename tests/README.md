@@ -47,6 +47,8 @@ sobra uno.
 | Presto24 · Portocristo | Varios precios alternativos en el `~C` |
 | Presto24 · Nuevo Acceso TACC | Presto 24 |
 | Presto25 · Andratx v4 | La versión de Presto más nueva |
+| **La norma** | |
+| FIEBDC2007 · Presupuesto ejemplo RegistroK | El **ejemplo oficial** de FIEBDC, calculado a mano con decimales distintos en cada casilla del `~K`. Es la referencia de la cadena de redondeo de la norma: tiene que cuadrar entero (PEM 30.499,89). Copiado de `docs/referencias/FIEBDC/2024/Documentos-complementarios/RegistroK_ejemplo/`; tiene copyright de FIEBDC, por eso está con los privados |
 | **Otros programas** | |
 | Arquimedes · EDAR Es Mercadal | Arquímedes (CYPE), presupuesto, FIEBDC-2016 |
 | Arquimedes · Metro UIB Parcbit | Arquímedes, presupuesto, FIEBDC-2004 |
@@ -196,4 +198,4 @@ node tests/comprobar.mjs --visor=otra.html    probar otra versión del visor sin
   presupuestos de clientes.
 - Cuando algo empeora, el script acaba con código de salida 1. Eso permitirá, si
   algún día se quiere, que git impida subir un cambio que rompe algo.
-- Tarda unos 7 segundos con los 29 presupuestos.
+- Tarda unos 8 segundos con los 30 presupuestos (29 reales y el ejemplo oficial).

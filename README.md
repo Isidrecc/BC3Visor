@@ -44,10 +44,11 @@ no:
 En el panel de detalle de cada partida, la cadena completa como en el informe de
 Presto: suma la partida, costes indirectos, redondeo y total de partida.
 
-El cálculo replica el de Presto con los decimales y coeficientes que declara el
-propio `~K` del archivo, redondeando en la misma cadena y el mismo orden — si no,
-cualquier presupuesto descuadraría por céntimos de redondeo y el aviso no
-significaría nada. No hay tolerancia: o cuadra al último decimal o sale en rojo.
+El cálculo usa los decimales y coeficientes que declara el propio `~K` del
+archivo, redondeando en la misma cadena y el mismo orden que el programa que lo
+escribió: como Presto en los archivos de Presto, y como la norma FIEBDC (y su
+presupuesto de ejemplo oficial) en los demás — si no, cualquier presupuesto
+descuadraría por céntimos de redondeo y el aviso no significaría nada. No hay tolerancia: o cuadra al último decimal o sale en rojo.
 También las líneas de medición: unidades y dimensiones se redondean a lo que
 declara el `~K` (DN y DD), y lo que no declara, o declara de forma contradictoria,
 no se redondea.

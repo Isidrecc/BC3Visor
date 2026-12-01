@@ -196,26 +196,56 @@ function nuevoConcepto(codigo){
 
 const P = {   // estado del presupuesto cargado
   conceptos:new Map(), raiz:'', version:'', programa:'', rotulos:[],
-  tieneK:false, ciRaw:'', ggRaw:'', biRaw:'', bajaRaw:'', ivaRaw:'', moneda:''
+  tieneK:false, ciRaw:'', ggRaw:'', biRaw:'', bajaRaw:'', ivaRaw:'', moneda:'',
+  avisosK:[]   // casillas del ~K que dicen cosas distintas en el campo 1 y el 3
 };
 
 // Decimales y coeficientes de redondeo que declara el ~K. Nada de esto se
 // hardcodea: si el archivo no trae ~K, K.activo queda en false y se calcula a
 // precisión alta. Los valores de aquí son solo el defecto de la configuración
 // habitual del sector, para archivos con un ~K incompleto.
-const K = {
+// Valores por defecto de la norma (2 casi en todo, 3 en rendimientos y factores).
+const K_DEFECTO = {
   activo:false, ciPct:0,
-  decParcial:2,          // DSP / DecDet — parcial de cada línea de medición
-  decCantMed:2,          // DS  / DecCantMed — total de la medición
-  decCantRend:3,         // DRS / DecCantRend — rendimientos y % implícitos
-  decSubtotal:2,         // DI  / DecImp — subtotales de la descomposición
-  decNatural:2,          // DES / DecNat — precios de conceptos básicos
-  decPrecioPartida:2,    // DUO / DecPar — precio de partida (y el CI)
-  decPrecioCapitulo:2,   // DC  / Dec — precio de capítulo
-  decImporte:2,          // precio × medición (por convención, el de capítulo)
-  decNum:null,           // DN — unidades (partes iguales) de una línea; null = sin redondear
-  decDim:null            // DD — dimensiones (largo/ancho/alto); null = sin redondear
+  decParcial:2,          // DSP — parcial de cada línea de medición
+  decCantMed:2,          // DS  — total de una medición
+  decCantRend:3,         // DRS — rendimiento de una línea de descomposición
+  decFactor:3,           // DFS — factor de una línea de descomposición
+  decRendCap:3,          // DRC — rendimiento en el capítulo (la norma no lo usa en su ejemplo)
+  decSubtotal:2,         // DI  — importe de cada línea de descomposición y su suma
+  decNatural:2,          // DES — precio de un recurso (mano de obra, material...)
+  decCompuesto:2,        // DEC — precio de un compuesto dentro de otro
+  decPrecioPartida:2,    // DUO — precio de una partida (con CI)
+  decPrecioCapitulo:2,   // DC  — importes de partidas en la obra, capítulos y presupuesto
+  decImporte:2,          // = DC
+  decNum:null,           // DN — unidades de una línea de medición; null = sin redondear
+  decDim:null,           // DD — dimensiones (largo/ancho/alto); null = sin redondear
+  cadena:'norma',        // cómo se encadenan los redondeos: ver CADENAS
+  cPartida:'cd'          // qué declara el ~C de una partida: 'cd' (coste directo,
+                         // Presto y la norma) o 'conCI' (precio con CI, TCQ 5)
 };
+const K = {...K_DEFECTO};
+
+// Presto y la norma no redondean igual, aunque el ~K diga lo mismo: lo prueban
+// el ejemplo oficial de FIEBDC y los presupuestos de Presto (docs/formato-bc3.md,
+// apartado 6). Se elige por el programa que declara el ~V.
+//   cd      decimales del coste directo de una partida: DUO (precio de partida)
+//           o DI (importe de línea)
+//   ci      'presto': redondear(CD × (1 + CI), DUO)
+//           'norma' : redondear(CD + redondear(CD × CI, DI), DUO)
+//   pct     líneas '%': 'presto' (cantidad implícita = base × coef / precio,
+//           redondeada a DRS) o 'norma' (base × coef, redondeado a DI)
+//   hijo    precio de un compuesto dentro de otro: su CD tal cual o a DEC
+//   factor  redondear factor (DFS) y rendimiento (DRS) por separado antes de
+//           multiplicarlos, como anota el ejemplo oficial
+//   cantCap redondear a DS la cantidad de una partida en su capítulo
+const CADENAS = {
+  presto:{cd:'DUO', ci:'presto', pct:'presto', hijo:'cd',  factor:false, cantCap:false,
+          nombre:'como Presto'},
+  norma: {cd:'DI',  ci:'norma',  pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,
+          nombre:'como la norma FIEBDC'}
+};
+const cadena=()=>CADENAS[K.cadena];
 
 function get(cod){ return P.conceptos.get(cod); }
 function getOrCreate(cod){
@@ -228,9 +258,8 @@ function getOrCreate(cod){
 function parsearBC3(texto){
   P.conceptos=new Map(); P.raiz=''; P.version=''; P.programa=''; P.rotulos=[];
   P.tieneK=false; P.ciRaw=''; P.ggRaw=''; P.biRaw=''; P.bajaRaw=''; P.ivaRaw=''; P.moneda='';
-  Object.assign(K,{activo:false, ciPct:0, decParcial:2, decCantMed:2, decCantRend:3,
-    decSubtotal:2, decNatural:2, decPrecioPartida:2, decPrecioCapitulo:2,
-    decImporte:2, decNum:null, decDim:null});
+  P.avisosK=[];
+  Object.assign(K,K_DEFECTO);
   cacheImporte.clear();
 
   for(const reg of separarRegistros(texto)){
@@ -248,6 +277,12 @@ function parsearBC3(texto){
   resolverAliasHash();
   clasificarTipos();
   detectarRaiz();
+  K.cadena=/presto/i.test(P.programa)?'presto':'norma';
+  if(typeof CADENA_FORZADA!=='undefined') K.cadena=CADENA_FORZADA;   // banco de pruebas
+  // TCQ 5 escribe en el ~C de una partida el precio con CI, a DUO: en la Llar
+  // d'infants cuadran así 281 de 347 partidas, y 2 contra el coste directo.
+  // TCQ 6 no (pendiente 6 del CLAUDE.md).
+  K.cPartida=/^TCQ\s*5/i.test(P.programa)?'conCI':'cd';
   calcularPrecios();   // clasificarTipos primero: el redondeo depende del tipo
 }
 
@@ -263,67 +298,102 @@ function regV(c){
   P.rotulos = cab.slice(1).map(s=>s.trim()).filter(Boolean);
 }
 
+// ~K | campo 1 | campo 2 | campo 3 | — decimales y coeficientes. Todo lo que
+// se lee aquí está explicado para humanos en docs/formato-bc3.md, apartado 5.
+//
+// Campo 1 (norma FIEBDC-3, idéntico en 2016, 2020 y 2024):
+//   DN \ DD \ DS \ DR \ DI \ DP \ DC \ DM \ DIVISA
+//   1    2    3    4    5    6    7    8              ← casilla
+//   DN unidades de medición · DD dimensiones · DS total (y subtotal) de
+//   medición · DR rendimiento y factor · DI importe de línea · DP suma de costes
+//   directos · DC precio con CI · DM importe (cantidad × precio).
+//   La casilla 6 (DP) se lee como precio de un recurso (DES): el campo 1 no
+//   tiene casilla para eso, y en los 9 presupuestos de prueba con los dos campos
+//   la 6 coincide siempre con el DES del campo 3.
+// Campo 3 (preferente: «leer el campo 3 por ser más completo y en su defecto el
+// campo 1»):
+//   DRC \ DC \ \ DFS \ DRS \ \ DUO \ DI \ DES \ DN \ DD \ DS \ DSP \ DEC \ DIVISA
+//    1     2  3   4     5   6   7     8    9    10   11   12   13    14   ← casilla
+//   Las casillas 3 y 6 son huecos: DRO y DFO, suprimidos en FIEBDC-3/2007.
+//
+// Un valor negativo es un MÁXIMO de decimales (norma); para calcular es lo mismo
+// que redondear a ese número, así que se usa su valor absoluto.
 function regK(c){
-  // ~K | DECIMALES\...\MONEDA | CI\GG\BI\BAJA\IVA | campo3 completo |
   P.tieneK=true;
   K.activo=true;
-  const entero=(arr,i,def)=>{
-    const v=(arr[i]||'').trim();
-    return /^\d+$/.test(v)?parseInt(v,10):def;
-  };
-  // Campo 1 — decimales. El orden no está claro en la norma; es el que
-  // BC3manager verificó empíricamente con un archivo que usa un valor distinto
-  // por parámetro:  1 DecDet · 2 DecCantMed · 3 DecCantRend · 4 DecImp ·
-  //                 5 DecNat · 6 DecPar · 7 Dec
+  const num=s=>{ const v=(s||'').trim(); return /^-?\d+$/.test(v)?Math.abs(parseInt(v,10)):null; };
   const f1=campo(c,1).split('\\');
-  K.decParcial        = entero(f1,1,K.decParcial);
-  K.decCantMed        = entero(f1,2,K.decCantMed);
-  K.decCantRend       = entero(f1,3,K.decCantRend);
-  K.decSubtotal       = entero(f1,4,K.decSubtotal);
-  K.decNatural        = entero(f1,5,K.decNatural);
-  K.decPrecioPartida  = entero(f1,6,K.decPrecioPartida);
-  K.decPrecioCapitulo = entero(f1,7,K.decPrecioCapitulo);
+  // casilla n (1..) del campo 1, o def si viene vacía
+  const c1=(n,def)=>{ const v=num(f1[n-1]); return v===null?def:v; };
+  K.decCantMed        = c1(3,K.decCantMed);        // DS
+  K.decParcial        = c1(3,K.decParcial);        // DS: «subtotal o total» de medición
+  K.decCantRend       = c1(4,K.decCantRend);       // DR
+  K.decFactor         = c1(4,K.decFactor);         // DR: «rendimiento y factor»
+  K.decSubtotal       = c1(5,K.decSubtotal);       // DI
+  K.decNatural        = c1(6,K.decNatural);        // DP, leído como DES (ver arriba)
+  K.decPrecioPartida  = c1(7,K.decPrecioPartida);  // DC
+  K.decCompuesto      = c1(7,K.decCompuesto);      // DC: «precio total del concepto»
+  K.decPrecioCapitulo = c1(8,K.decPrecioCapitulo); // DM
   K.decImporte        = K.decPrecioCapitulo;
   // Campo 2 — coeficientes económicos, en %. Solo el CI entra en el PEM.
   const coefs=campo(c,2).split('\\');
   const v=i=>(i<coefs.length?coefs[i].trim():'');
   P.ciRaw=v(0); P.ggRaw=v(1); P.biRaw=v(2); P.bajaRaw=v(3); P.ivaRaw=v(4);
   K.ciPct=toNum(P.ciRaw)/100;
-  // Campo 3 — formato completo y PREFERENTE según FIEBDC-2016 ("los programas
-  // deben leer el campo 3 y en su defecto el campo 1"). Trae además los
-  // decimales de medición (DN, DD, DS, DSP) que el campo 1 no tiene.
-  //   DRC \ DC \ \ DFS \ DRS \ \ DUO \ DI \ DES \ DN \ DD \ DS \ DSP \ DEC
-  //    0    1  2   3     4   5   6     7    8     9   10   11   12    13
+  // Campo 3.
   const c3=campo(c,3);
+  let f3=null;
   if(c3){
-    const f3=c3.split('\\');
-    K.decPrecioCapitulo = entero(f3,1, K.decPrecioCapitulo);  // DC
-    K.decCantRend       = entero(f3,4, K.decCantRend);        // DRS
-    K.decPrecioPartida  = entero(f3,6, K.decPrecioPartida);   // DUO
-    K.decSubtotal       = entero(f3,7, K.decSubtotal);        // DI
-    K.decNatural        = entero(f3,8, K.decNatural);         // DES
-    K.decCantMed        = entero(f3,11,K.decCantMed);         // DS
-    K.decParcial        = entero(f3,12,K.decParcial);         // DSP
+    f3=c3.split('\\');
+    // Hasta la divisa: las casillas numéricas (o vacías).
+    let fin=f3.findIndex(t=>t.trim()!=='' && num(t)===null);
+    if(fin<0){ fin=f3.length; while(fin>0 && f3[fin-1].trim()==='') fin--; }
+    // La propia norma escribe el campo 3 sin los dos huecos en un ejemplo y en
+    // su resumen de registros: 12 casillas en lugar de 14. Antes de 2007 también
+    // eran 12, pero con DRO y DFO en su sitio, así que solo se reconoce en
+    // archivos de 2007 en adelante.
+    const anyo=parseInt((P.version.match(/\/(\d{4})/)||[])[1]||'0',10);
+    if(fin===12 && anyo>=2007){ f3.splice(2,0,''); f3.splice(5,0,''); }
+    const c3n=(n,def)=>{ const x=num(f3[n-1]); return x===null?def:x; };
+    K.decRendCap        = c3n(1, K.decRendCap);        // DRC
+    K.decPrecioCapitulo = c3n(2, K.decPrecioCapitulo); // DC
+    K.decFactor         = c3n(4, K.decFactor);         // DFS
+    K.decCantRend       = c3n(5, K.decCantRend);       // DRS
+    K.decPrecioPartida  = c3n(7, K.decPrecioPartida);  // DUO
+    K.decSubtotal       = c3n(8, K.decSubtotal);       // DI
+    K.decNatural        = c3n(9, K.decNatural);        // DES
+    K.decCantMed        = c3n(12,K.decCantMed);        // DS
+    K.decParcial        = c3n(13,K.decParcial);        // DSP
+    K.decCompuesto      = c3n(14,K.decCompuesto);      // DEC
     K.decImporte        = K.decPrecioCapitulo;
+    // Casillas que dicen cosas distintas en los dos campos: es información sobre
+    // el archivo, y se enseña (el campo 3 manda, salvo DN y DD, abajo).
+    const pares=[[1,10,'DN','unidades de medición'],[2,11,'DD','dimensiones de medición'],
+      [3,12,'DS','total de medición'],[4,5,'DR/DRS','rendimiento de descomposición'],
+      [5,8,'DI','importe de cada línea'],
+      [7,7,'DC/DUO','precio de partida'],[8,2,'DM/DC','importes']];
+    // (La casilla 6 del campo 1, DP, no se compara con DES: en la norma son cosas
+    // distintas, y el ejemplo oficial pone DP 2 y DES 5.)
+    for(const [a,b,sigla,que] of pares){
+      const x=num(f1[a-1]), y=num(f3[b-1]);
+      if(x!==y) P.avisosK.push({sigla,que,casilla1:a,casilla3:b,
+        campo1:(f1[a-1]||'').trim(), campo3:(f3[b-1]||'').trim()});
+    }
   }
-  // Decimales de los factores de medición: DN (unidades) y DD (dimensiones).
-  // Son las dos primeras casillas del campo 1 (orden de la norma FIEBDC-3/2024:
-  // DN \ DD \ DS \ ...) y las posiciones 9 y 10 del campo 3. Vacío o negativo:
-  // ese factor no se redondea. Si los dos campos se contradicen, tampoco: Presto
-  // deja DN vacío en el campo 1 y escribe 2 en el campo 3, y no redondea las
-  // unidades (Alqueria 332.0040 mide con -3.1415; Portocolom 004333, con -0.006).
-  const f3=c3?c3.split('\\'):null;
-  const decMed=(i1,i3)=>{
-    const d=(arr,i)=>{ const v=(arr[i]||'').trim(); return /^\d+$/.test(v)?parseInt(v,10):null; };
-    const a=d(f1,i1);
+  // DN y DD (unidades y dimensiones de una línea de medición). Si los dos campos
+  // se contradicen, no se redondea: Presto deja DN vacío en el campo 1 y escribe
+  // 2 en el campo 3, y no redondea las unidades (Alqueria 332.0040 mide con
+  // -3.1415; Portocolom 004333, con -0.006). Vacío: tampoco se redondea.
+  const decMed=(n1,n3)=>{
+    const a=num(f1[n1-1]);
     if(!f3) return a;
-    return a===d(f3,i3)?a:null;
+    return a===num(f3[n3-1])?a:null;
   };
-  K.decNum=decMed(0,9);
-  K.decDim=decMed(1,10);
+  K.decNum=decMed(1,10);
+  K.decDim=decMed(2,11);
   for(const tok of f1){
     const t=tok.trim();
-    if(t && !/^\d+$/.test(t)){ P.moneda=t; break; }
+    if(t && num(t)===null){ P.moneda=t; break; }
   }
 }
 
@@ -635,6 +705,20 @@ function mascaraPct(cod){
 // (pero un 0 explícito vale 0 — es una partida que no se mide en ese padre).
 const cantidadHijo=h=>
   (h.factorRaw===''?1:toNum(h.factorRaw))*(h.rendRaw===''?1:toNum(h.rendRaw));
+// La misma cantidad, redondeada como pide la cadena (en decimal exacto).
+// decRend: decimales del rendimiento y del producto (DRS en una descomposición,
+// DS en un capítulo). Con cadena.factor, el factor va antes a DFS y el
+// rendimiento a decRend, como anota el ejemplo oficial de FIEBDC.
+function cantidadRedondeada(h,decRend){
+  const f=decFrom(h.factorRaw===''?1:toNum(h.factorRaw));
+  const r=decFrom(h.rendRaw===''?1:toNum(h.rendRaw));
+  if(!K.activo) return decMul(f,r);
+  if(cadena().factor)
+    return decRound(decMul(decRound(f,K.decFactor),decRound(r,decRend)),decRend);
+  return decRound(decMul(f,r),decRend);
+}
+// Decimales del coste directo de una partida o compuesto.
+const decCD=()=>!K.activo?4:(cadena().cd==='DI'?K.decSubtotal:K.decPrecioPartida);
 
 function calcularPrecios(){
   const memo=new Map(), enProceso=new Set();
@@ -666,27 +750,32 @@ function calcularPrecios(){
       const hc=get(h.codigo);
       // La cantidad se redondea ANTES de multiplicar por el precio, y es la ya
       // redondeada la que multiplica (ejemplo oficial de FIEBDC, nota *3).
-      let cant=decFrom(cantidadHijo(h));
-      if(K.activo) cant=decRound(cant,K.decCantRend);
+      const cant=cantidadRedondeada(h,K.decCantRend);
       let sub;
       if(hc && esPorcentaje(hc)){
         const pref=mascaraPct(h.codigo);
         const base = pref===''
           ? total
           : lineas.reduce((a,l)=>l.codigo.startsWith(pref)?decAdd(a,l.sub):a, DEC_CERO);
-        // Presto lo trata como una cantidad implícita sobre esa base:
-        //   cantidad = base × coef / precio_%   (coef 0,07 · precio_% 7)
         const precioPct=precioDe(h.codigo);
-        if(precioPct){
+        if(cadena().pct==='presto' && precioPct){
+          // Presto lo trata como una cantidad implícita sobre esa base:
+          //   cantidad = base × coef / precio_%   (coef 0,07 · precio_% 7)
           const pp=decFrom(precioPct);
           let qty=decDiv(decMul(base,cant),pp,K.activo?K.decCantRend:12);
           if(K.activo) qty=decRound(qty,K.decCantRend);
           sub=decMul(pp,qty);
         }else{
+          // La norma: base × coeficiente, y el importe a DI.
           sub=decMul(base,cant);
         }
       }else{
-        sub=decMul(decFrom(precioDe(h.codigo)),cant);
+        let ph=decFrom(precioDe(h.codigo));
+        // Un compuesto (algo con descomposición) dentro de otro: la norma usa su
+        // coste directo redondeado a DEC (el ejemplo oficial: 58,6179 → 58,618).
+        if(K.activo && hc && hc.hijos.length && cadena().hijo==='DEC')
+          ph=decRound(ph,K.decCompuesto);
+        sub=decMul(ph,cant);
       }
       if(K.activo) sub=decRound(sub,K.decSubtotal);
       lineas.push({codigo:h.codigo, sub});
@@ -694,7 +783,7 @@ function calcularPrecios(){
     }
     enProceso.delete(cod);
     const p=decNum(decRound(total, K.activo
-      ? (c.tipo==='capitulo'?K.decPrecioCapitulo:K.decPrecioPartida)
+      ? (c.tipo==='capitulo'?K.decPrecioCapitulo:decCD())
       : 4));
     memo.set(cod,p); c.precioCalc=p;
     return p;
@@ -833,7 +922,10 @@ function medicionCalculada(cod,padre){
 function cantidadImporte(cod,padre){
   const p=get(padre);
   const h=p && p.hijos.find(x=>x.codigo===cod);
-  if(h) return cantidadHijo(h);
+  // La norma redondea a DS (total de medición) la cantidad de la partida en su
+  // capítulo: 1,02 × 94,7332 = 96,6279 en el ejemplo oficial.
+  if(h) return K.activo && cadena().cantCap
+    ? decNum(cantidadRedondeada(h,K.decCantMed)) : cantidadHijo(h);
   const c=get(cod);
   const med=c && (c.mediciones.get(padre)||c.mediciones.get('__sin_padre__'));
   return med && med.totalRaw!=='' ? toNum(med.totalRaw) : 0;
@@ -852,7 +944,15 @@ function precioConCI(cod,enCapitulo){
   const c=get(cod);
   if(!c) return 0;
   const cd=c.precioCalc!==null?c.precioCalc:toNum(c.precioRaw);
-  if(K.ciPct && (c.tipo==='partida' || enCapitulo))
+  if(!(c.tipo==='partida' || enCapitulo)) return cd;
+  // La norma: CI = CD × % a DI, y precio = CD + CI a DUO, valga lo que valga el
+  // CI (con CI 0, el precio es el CD redondeado a DUO). Ejemplo oficial:
+  // 98,3980 + 4,4279 = 102,8259 → 102,83.
+  if(K.activo && cadena().ci==='norma'){
+    const ci=decRound(decMul(decFrom(cd),decFrom(K.ciPct)),K.decSubtotal);
+    return decNum(decRound(decAdd(decFrom(cd),ci),K.decPrecioPartida));
+  }
+  if(K.ciPct)
     return K.activo?multRed(cd,1+K.ciPct,K.decPrecioPartida)
                    :redondea(cd*(1+K.ciPct),2);
   return cd;
@@ -932,8 +1032,13 @@ function celdaCalc(valor,declaradoRaw,dec,queEs){
 // al lado y esta se deja en blanco.
 function calcDeFila(cod,padre,c){
   if(c.tipo==='capitulo') return '';
+  if(!c.hijos.length)     // un recurso que cuelga de un capítulo: su precio es dato, a DES
+    return celdaCalc(c.precioCalc, c.precioRaw, K.activo?K.decNatural:2, 'Precio de un recurso');
+  if(K.cPartida==='conCI' && c.tipo==='partida')
+    return celdaCalc(precioConCI(cod,true), c.precioRaw, K.activo?K.decPrecioPartida:2,
+      `Precio con CI: ${P.programa} declara así el precio de una partida`);
   return celdaCalc(c.precioCalc, c.precioRaw,
-    K.activo?K.decPrecioPartida:2, 'Coste directo: suma de su descomposición');
+    K.activo?decCD():2, 'Coste directo: suma de su descomposición');
 }
 
 // "Importe calculado (con CI)":
@@ -1022,6 +1127,17 @@ function renderStats(){
   if(P.tieneK){
     const co=(lbl,raw)=>raw!==''?`<div class="stat" title="Declarado en el registro ~K — el visor no lo aplica"><span class="stat-label">${lbl}</span><span class="stat-value coef">${esc(fmtNum(raw))} %</span></div>`:'';
     html+=co('C. indirectos',P.ciRaw)+co('G. generales',P.ggRaw)+co('B. industrial',P.biRaw)+co('Baja',P.bajaRaw)+co('IVA',P.ivaRaw);
+  }
+  if(K.activo){
+    const tc=K.cadena==='presto'
+      ? 'Redondea como Presto (el ~V dice que lo escribió Presto): el coste directo de una partida con los decimales del precio de partida (DUO), y las líneas % como una cantidad sobre el precio del concepto %. Es lo que reproduce los presupuestos de Presto.'
+      : 'Redondea como la norma FIEBDC y su ejemplo oficial: el coste directo y el CI con los decimales del importe de línea (DI), el precio de partida con los suyos (DUO), los compuestos dentro de otros con DEC, y la cantidad en el capítulo con DS.';
+    html+=`<div class="stat" title="${esc(tc)}"><span class="stat-label">Cálculo</span><span class="stat-value" style="color:var(--text-muted)">${esc(cadena().nombre)}</span></div>`;
+  }
+  if(P.avisosK.length){
+    const t='El ~K declara los decimales dos veces, en el campo 1 y en el 3, y aquí no coinciden. Manda el campo 3, salvo en unidades y dimensiones de medición, que no se redondean.\n'
+      + P.avisosK.map(a=>`${a.sigla} (${a.que}): campo 1, casilla ${a.casilla1}: «${a.campo1||'vacía'}» · campo 3, casilla ${a.casilla3}: «${a.campo3||'vacía'}»`).join('\n');
+    html+=`<div class="stat" title="${esc(t)}"><span class="stat-label">Decimales ~K</span><span class="stat-value" style="color:var(--amber)">${P.avisosK.length} no coinciden</span></div>`;
   }
   if(P.rotulos.length>1)
     html+=`<div class="stat" title="${esc(P.rotulos.join(' · '))}"><span class="stat-label">Precios alternativos</span><span class="stat-value" style="color:var(--text-muted)">${P.rotulos.length-1} ignorados</span></div>`;
@@ -1194,25 +1310,33 @@ function renderDetail(cod,padre){
       const dp=K.activo?K.decPrecioPartida:2;
       const cd=c.precioCalc!==null?c.precioCalc:0;   // coste directo calculado
       const total=precioConCI(cod,true);             // CD + CI, ya redondeado
-      const ciImp=cd*K.ciPct;                        // importe del CI sobre el CD
+      const ciImp=K.activo&&cadena().ci==='norma'     // importe del CI sobre el CD
+        ? redondea(cd*K.ciPct,K.decSubtotal) : cd*K.ciPct;
       const fila=(lbl,val,extra='')=>
         `<div class="dp-row${extra}"><span class="dp-lbl">${lbl}</span><span class="dp-val">${val}</span></div>`;
       h+=`<div class="desglose-precio">`;
-      h+=fila('Suma la partida',esc(fmtCalc(cd,4))+' €');
+      const dsum=K.activo?Math.max(decCD(),K.decSubtotal):4;
+      h+=fila('Suma la partida',esc(fmtCalc(cd,dsum))+' €');
       if(K.ciPct){
         h+=fila(`Costes indirectos &nbsp;<span style="color:var(--accent)">${esc(fmtNum(P.ciRaw))} %</span>`,
-                esc(fmtCalc(ciImp,4))+' €');
-        h+=fila('Redondeo',esc(fmtCalc(total-cd-ciImp,4))+' €');
+                esc(fmtCalc(ciImp,dsum))+' €');
+        h+=fila('Redondeo',esc(fmtCalc(total-cd-ciImp,dsum))+' €');
       }
       h+=fila('TOTAL PARTIDA',esc(fmtCalc(total,dp))+' €',' dp-total');
       h+=`</div>`;
-      // Contraste con lo que declara el ~C, que en una partida es el CD.
+      // Contraste con lo que declara el ~C: el CD, salvo en TCQ 5 (precio con CI).
       const declara=String(c.precioRaw||'').trim();
-      if(declara!==''){
-        const cuadra=redondea(toNum(declara),dp).toFixed(dp)===redondea(cd,dp).toFixed(dp);
+      if(declara!=='' && K.cPartida==='conCI'){
+        const cuadra=redondea(toNum(declara),dp).toFixed(dp)===total.toFixed(dp);
+        h+=`<div class="dp-nota">${cuadra
+          ? `El total cuadra con el precio que declara el ~C (${esc(fmtNum(declara))}). ${esc(P.programa)} declara el precio con CI, no el coste directo.`
+          : `<span style="color:var(--red)">El ~C declara ${esc(fmtNum(declara))} — el total con CI da ${esc(fmtCalc(total,dp))}. ${esc(P.programa)} declara el precio con CI, no el coste directo.</span>`}</div>`;
+      }else if(declara!==''){
+        const dcd=K.activo?decCD():2;
+        const cuadra=redondea(toNum(declara),dcd).toFixed(dcd)===redondea(cd,dcd).toFixed(dcd);
         h+=`<div class="dp-nota">${cuadra
           ? `La suma cuadra con el coste directo que declara el ~C (${esc(fmtNum(declara))}).`
-          : `<span style="color:var(--red)">El ~C declara un coste directo de ${esc(fmtNum(declara))} — la suma del desglose da ${esc(fmtCalc(cd,dp))}.</span>`}</div>`;
+          : `<span style="color:var(--red)">El ~C declara un coste directo de ${esc(fmtNum(declara))} — la suma del desglose da ${esc(fmtCalc(cd,dcd))}.</span>`}</div>`;
       }
       // Importe en este padre: el número que suma al capítulo.
       const qImp=cantidadImporte(cod,padre);

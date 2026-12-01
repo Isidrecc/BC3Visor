@@ -111,7 +111,8 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
       if (!c.hijos.length) { partidasSinDesc++; return; }
       const v = veredicto(calcDeFila(cod, padre, c)); precio[v]++;
       if (v === 'mal') det.precio.push({ cod, resumen: c.resumen, unidad: c.unidad,
-                                         archivo: toNum(c.precioRaw), calc: c.precioCalc });
+                                         archivo: toNum(c.precioRaw),
+                                         calc: K.cPartida === 'conCI' ? precioConCI(cod, true) : c.precioCalc });
       return;
     }
     const v = veredicto(importeDeFila(cod, padre, c)); importe[v]++;
