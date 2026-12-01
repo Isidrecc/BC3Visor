@@ -1,25 +1,30 @@
 # ---------------------------------------------------------------------------
-# Se versiona el programa y su documentación. El material de trabajo no:
-# hay presupuestos reales de clientes, specs con copyright y código ajeno.
-# Todo esto sigue en la carpeta (Dropbox); solo queda fuera de git.
+# Se versiona el programa, su documentación y el banco de pruebas. No se
+# versionan nunca, ni en un repositorio privado: los presupuestos de clientes,
+# las specs con copyright y el código ajeno. Todo eso sigue en la carpeta
+# (Dropbox); solo queda fuera de git.
 # ---------------------------------------------------------------------------
 
-# Presupuestos de clientes y fuentes de Presto
-PRESUPUESTOS-PRUEBA/
+# Presupuestos de clientes, su informe y su línea base, y fuentes de Presto
+tests/presupuestos/
 *.tcq
 *.TCQ
 *.bc3
 *.BC3
-# Excepción: los BC3 sintéticos de pruebas/casos son nuestros, sin datos de clientes
-!pruebas/casos/*.bc3
+# Excepción: los BC3 sintéticos de tests/casos son nuestros, sin datos de clientes
+!tests/casos/*.bc3
 *.pzh
 *.bak
 
-# Spec oficial FIEBDC (copyright de FIEBDC)
-FIEBDC/
+# Norma oficial FIEBDC (copyright de FIEBDC) y páginas guardadas de otros
+# visores (código ajeno)
+docs/referencias/
 
-# Páginas guardadas de visores de terceros (código ajeno)
-VISORES DE INTERNET/
+# Vademécum, estrategia de negocio y roadmap: fuera de git mientras el
+# repositorio sea público. Cuando pase a privado, se pueden quitar estas líneas.
+docs/formato-bc3.md
+docs/negocio/
+docs/roadmap.md
 
 # Despliegue: copia generada de bc3visor.html y caché de Firebase
 dist/

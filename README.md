@@ -75,8 +75,8 @@ en su defecto, por estructura.
 
 Se prueba contra 29 presupuestos reales de Presto (de la 8.8 a la 25), TCQ,
 Arquímedes, Menfis e Istram, con un banco de pruebas que compara cada cambio con
-el resultado anterior: ver [`PROTOCOLO-PRUEBAS.md`](PROTOCOLO-PRUEBAS.md). Esos
-presupuestos son de clientes y no están en el repositorio. En `FIEBDC/` está la especificación oficial (2016, 2020 y 2024) con
+el resultado anterior: ver [`tests/README.md`](tests/README.md). Esos
+presupuestos son de clientes y no están en el repositorio. En `docs/referencias/FIEBDC/` está la especificación oficial (2016, 2020 y 2024) con
 sus anexos.
 
 ## Abrir un BC3 sin arrastrarlo (para desarrollar)
@@ -90,7 +90,7 @@ una terminal, dentro de la carpeta del proyecto,
 python3 -m http.server 8741 --bind 127.0.0.1
 ```
 
-y en el navegador, `http://127.0.0.1:8741/bc3visor.html?file=PRESUPUESTOS-PRUEBA/prueba.bc3`.
+y en el navegador, `http://127.0.0.1:8741/bc3visor.html?file=tests/presupuestos/prueba.bc3`.
 La terminal se queda abierta mientras trabajas; **Ctrl+C** para parar.
 
 Tres detalles que ahorran un rato de desconcierto:

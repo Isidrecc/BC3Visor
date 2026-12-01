@@ -149,17 +149,25 @@ versión anterior del HTML. Recargar forzando (o añadir `?v=N`).
 |---|---|
 | `bc3visor.html` | el programa entero |
 | `index.html` | solo redirige a `bc3visor.html` (para que GitHub Pages sirva la raíz); conserva `?file=` |
-| `FIEBDC/` | spec oficial 2016 / 2020 / 2024 + anexos (lector de referencia en C, ejemplo del `~K`). Fuente de verdad del formato |
-| `PRESUPUESTOS-PRUEBA/` | los 29 presupuestos reales con que se prueba el visor, y `codificacion-precios-SOLID.md` con el sistema de codificación de la base de precios propia. **Fuera de git: son de clientes** |
-| `pruebas/comprobar.mjs` | banco de pruebas: ejecuta el código del visor sobre todos los presupuestos y lo compara con la línea base |
-| `PROTOCOLO-PRUEBAS.md` | cómo se comprueba un cambio antes de subirlo, y catálogo de qué cubre cada presupuesto |
-| `VISORES DE INTERNET/` | páginas guardadas de ILoveBC3, OpenBC3, BuildGets y un comparador. Investigación: cómo resuelven la lectura y la interfaz |
+| `docs/formato-bc3.md` | el vademécum: el formato, el cálculo y lo descubierto, explicado para el usuario. **Cada vez que se aprenda algo del formato, apuntarlo también ahí**, y una línea en su historial. El usuario no conserva el contexto: cada sigla o término se explica cada vez que aparece, y cada regla lleva un ejemplo con líneas del BC3 anotadas o un diagrama (Mermaid, que Obsidian dibuja). Es el único documento para el usuario sobre el formato; no abrir otros paralelos. **Fuera de git** mientras el repo sea público |
+| `docs/roadmap.md` | roadmap del producto (visor → editor → IA). **Fuera de git** mientras el repo sea público |
+| `docs/negocio/` | marketing, SEO, competencia; `00-RETOMAR.md` para retomar. **Fuera de git** mientras el repo sea público |
+| `docs/referencias/FIEBDC/` | norma oficial 2016 / 2020 / 2024 + anexos (ejemplo calculado del `~K` en `2024/Documentos-complementarios/RegistroK_ejemplo/`; el `Program.c` del Anexo 3 no es un lector de BC3, es una demo de la API de bancos paramétricos). Fuente de verdad del formato. **Fuera de git: copyright** |
+| `docs/referencias/otros-visores/` | páginas guardadas de ILoveBC3, OpenBC3, BuildGets y un comparador (sin su parser). **Fuera de git: código ajeno** |
+| `tests/README.md` | el protocolo: cómo se comprueba un cambio antes de subirlo, y catálogo de qué cubre cada presupuesto |
+| `tests/comprobar.mjs` | banco de pruebas: ejecuta el código del visor sobre todos los presupuestos y lo compara con la línea base |
+| `tests/casos/` | BC3 sintéticos (nuestros, sin datos de clientes) para pasar por Presto, con su guía `LEEME.md` |
+| `tests/presupuestos/` | los 29 presupuestos reales, el informe y la línea base del banco, `codificacion-precios-SOLID.md` (codificación de la base de precios propia) y `_presto-ida-y-vuelta/` (exportaciones de Presto 8.8). **Fuera de git siempre, aunque el repo sea privado: son de clientes** |
+
+El repo está en GitHub y es **público** hasta que se pase a privado (se publicará
+con Cloudflare Pages). Mientras sea público, nada de `docs/` ni de `tests/` que
+no esté ya versionado se sube sin preguntar.
 
 ## Probar
 
 **Antes de subir cualquier cambio de `bc3visor.html`, seguir
-[`PROTOCOLO-PRUEBAS.md`](PROTOCOLO-PRUEBAS.md).** `node pruebas/comprobar.mjs`
-ejecuta el visor sobre los 29 presupuestos de `PRESUPUESTOS-PRUEBA/` y lo compara
+[`tests/README.md`](tests/README.md).** `node tests/comprobar.mjs`
+ejecuta el visor sobre los 29 presupuestos de `tests/presupuestos/` y lo compara
 con la línea base: nada que salga `PEOR` se sube sin entender por qué. El mismo
 documento tiene el catálogo de qué caso cubre cada presupuesto.
 
@@ -171,7 +179,7 @@ python3 -m http.server 8741 --bind 127.0.0.1
 ```
 
 Y abrir, por ejemplo,
-`http://127.0.0.1:8741/bc3visor.html?file=PRESUPUESTOS-PRUEBA/Presto20%20-%20251101%20-%20Variant%20Alqueria%20Blanca%20-%20CONSELL.bc3`.
+`http://127.0.0.1:8741/bc3visor.html?file=tests/presupuestos/Presto20%20-%20251101%20-%20Variant%20Alqueria%20Blanca%20-%20CONSELL.bc3`.
 
 **Siempre con `--bind 127.0.0.1`**: sin él, `http.server` sirve la carpeta a toda
 la red local, y aquí hay presupuestos reales de clientes.
@@ -292,8 +300,8 @@ descomposición, como las tasas de Andratx, y sigue aplicándoles el CI.
 - **Una relación tiene una sola medición.** Con dos `~M` de la misma relación
   (casos 8 y 9), Presto 8.8 se queda con la última, igual que el visor.
 
-`pruebas/casos/casos-clasificacion-v2.bc3` reúne todos estos casos en un BC3
-sintético para pasarlo por Presto (guía en `pruebas/casos/LEEME.md`).
+`tests/casos/casos-clasificacion-v2.bc3` reúne todos estos casos en un BC3
+sintético para pasarlo por Presto (guía en `tests/casos/LEEME.md`).
 
 ## Cantidad, importe y medición
 
@@ -346,7 +354,7 @@ ejemplos cuadran al 100%** con lo que declara su `~C`: Nova EBAR pasó de 99/130
 130/130 y Bulevar de 243/249 a 249/249.
 
 El cálculo completo, con los porqués y los casos que duelen, está en
-[`calculo-desgloses.md`](calculo-desgloses.md).
+[`docs/formato-bc3.md`](docs/formato-bc3.md), apartado 6.
 
 Dos cosas que quedan de aquí: `totalMedicion()`, `importeCalculado()` y el PEM de
 `renderStats()` siguen sumando en float **y está bien** — suman números de *d*
@@ -365,7 +373,7 @@ posiciones (DN y DD ya se leen en el orden de la norma; el resto, todavía no). 
 rendimiento, que las dos lecturas colocan en el mismo sitio— pero con un archivo
 que use valores distintos por parámetro leeríamos mal. El campo 3 sí lo leemos
 bien: verificado casilla por casilla contra el presupuesto oficial calculado de
-`FIEBDC/2024/Documentos-complementarios/RegistroK_ejemplo/`, coincide en las once
+`docs/referencias/FIEBDC/2024/Documentos-complementarios/RegistroK_ejemplo/`, coincide en las once
 posiciones que ese PDF anota.
 
 Esto además desmonta el motivo escrito en el pendiente 2. El archivo de Costitx

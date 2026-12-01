@@ -14,7 +14,7 @@ respecto a la última vez se sube sin entender por qué.**
 
 ### Dónde está
 
-En `PRESUPUESTOS-PRUEBA/`. Son presupuestos reales de clientes, así que la
+En `tests/presupuestos/`. Son presupuestos reales de clientes, así que la
 carpeta **no está en git** (el `.gitignore` la excluye entera) y vive solo en
 Dropbox. Nunca se sube al repo, que es público.
 
@@ -71,7 +71,7 @@ ni TCQ 6.2 lo exportan todavía.
 - **Añadir** un archivo solo cuando cubre algo que falta: un programa, una
   versión, un formato, una codificación o un caso raro. No por tener más.
   Antes, leer su `~V` para el prefijo y comprobar que no está repetido. Después,
-  guardar su línea base: `node pruebas/comprobar.mjs --guardar <parte del nombre>`.
+  guardar su línea base: `node tests/comprobar.mjs --guardar <parte del nombre>`.
 - **Quitar** un archivo solo apuntando por qué en esta tabla. Si lo cita el
   CLAUDE.md, actualizar también la cita.
 
@@ -79,7 +79,7 @@ ni TCQ 6.2 lo exportan todavía.
 
 ## 2. Qué se mide
 
-El script `pruebas/comprobar.mjs` carga **el código real de `bc3visor.html`**,
+El script `tests/comprobar.mjs` carga **el código real de `bc3visor.html`**,
 sin copias ni reescrituras, y lo ejecuta sobre cada presupuesto. Los veredictos
 son los del propio visor: el mismo verde o rojo que vería el usuario. Lo que se
 prueba es exactamente lo que se publica.
@@ -88,7 +88,7 @@ prueba es exactamente lo que se publica.
 
 | Pregunta | Dónde está la respuesta |
 |---|---|
-| **¿Qué falla ahora?** | En el **informe**, `PRESUPUESTOS-PRUEBA/_informe.html`, que se reescribe en cada ejecución y se abre con doble clic en el navegador. Es una fila por presupuesto con un ✓ verde o una ✗ roja en cada columna (lectura, precios, capítulos, PEM, mediciones, árbol). Pasando el ratón por un icono se ven las cifras. Con un clic en la fila se despliega qué falla: el PEM y las tablas de precios de partida, capítulos y mediciones que no cuadran, con código, descripción, valor del archivo, valor calculado y diferencia, de mayor a menor, y los conceptos que no se pintan |
+| **¿Qué falla ahora?** | En el **informe**, `tests/presupuestos/_informe.html`, que se reescribe en cada ejecución y se abre con doble clic en el navegador. Es una fila por presupuesto con un ✓ verde o una ✗ roja en cada columna (lectura, precios, capítulos, PEM, mediciones, árbol). Pasando el ratón por un icono se ven las cifras. Con un clic en la fila se despliega qué falla: el PEM y las tablas de precios de partida, capítulos y mediciones que no cuadran, con código, descripción, valor del archivo, valor calculado y diferencia, de mayor a menor, y los conceptos que no se pintan |
 | **¿Qué ha cambiado desde la última vez?** | En la **comparación con la línea base**, al final de la pantalla y en el informe. La línea base es una **foto** de los resultados que se guardó la última vez que se dio un cambio por bueno. No dice qué está bien: dice qué es distinto de entonces. Así se ve si un cambio arregla o rompe algo |
 
 ### Las columnas
@@ -117,7 +117,7 @@ saber qué ha cambiado.
 **1. Antes de tocar nada**, ejecutar:
 
 ```
-node pruebas/comprobar.mjs
+node tests/comprobar.mjs
 ```
 
 Todo tiene que salir `igual`. Si no, la línea base está desfasada respecto al
@@ -141,7 +141,7 @@ Una señal de alarma propia: **si el cambio iba dirigido a un caso y se mueven
 presupuestos que no tenían nada que ver, algo se ha tocado de más.**
 
 Qué conceptos concretos fallan, y por cuánto, está en el informe,
-`PRESUPUESTOS-PRUEBA/_informe.html`: se abre con doble clic en el navegador, y
+`tests/presupuestos/_informe.html`: se abre con doble clic en el navegador, y
 un clic en la fila de un presupuesto despliega su detalle.
 
 **4. Mirar en el navegador lo que el script no ve.** El script comprueba
@@ -153,7 +153,7 @@ arrastrarlos está en el README.
 **5. Aceptar el cambio:**
 
 ```
-node pruebas/comprobar.mjs --guardar
+node tests/comprobar.mjs --guardar
 ```
 
 Y hacer el commit diciendo **qué ha cambiado en la línea base y por qué**. Por
@@ -185,14 +185,14 @@ Solo necesita **Node 18 o superior**: sin npm y sin dependencias. No forma parte
 del visor publicado ni lo modifica.
 
 ```
-node pruebas/comprobar.mjs                      todos los presupuestos: informe y comparación
-node pruebas/comprobar.mjs Costitx TCQ          solo los archivos cuyo nombre contenga esos textos
-node pruebas/comprobar.mjs --guardar            además, guardar el resultado como nueva línea base
-node pruebas/comprobar.mjs --visor=otra.html    probar otra versión del visor sin tocar la buena
+node tests/comprobar.mjs                      todos los presupuestos: informe y comparación
+node tests/comprobar.mjs Costitx TCQ          solo los archivos cuyo nombre contenga esos textos
+node tests/comprobar.mjs --guardar            además, guardar el resultado como nueva línea base
+node tests/comprobar.mjs --visor=otra.html    probar otra versión del visor sin tocar la buena
 ```
 
 - El informe (`_informe.html`) y la línea base (`_linea-base.json`) están dentro
-  de `PRESUPUESTOS-PRUEBA/`, la carpeta privada, porque llevan importes de los
+  de `tests/presupuestos/`, la carpeta privada, porque llevan importes de los
   presupuestos de clientes.
 - Cuando algo empeora, el script acaba con código de salida 1. Eso permitirá, si
   algún día se quiere, que git impida subir un cambio que rompe algo.

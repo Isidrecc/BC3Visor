@@ -3,9 +3,9 @@
 // comprobar.mjs — banco de pruebas de BC3visor
 //
 // Ejecuta el código REAL de bc3visor.html (el mismo que corre en el navegador)
-// sobre cada presupuesto de PRESUPUESTOS-PRUEBA/ y hace dos cosas:
+// sobre cada presupuesto de tests/presupuestos/ y hace dos cosas:
 //
-//   1. INFORME: escribe PRESUPUESTOS-PRUEBA/_informe.html, una tabla con un
+//   1. INFORME: escribe tests/presupuestos/_informe.html, una tabla con un
 //      ✓ verde o una ✗ roja por presupuesto y columna. Clic en una fila para
 //      ver qué no cuadra. Se abre con doble clic en el navegador.
 //   2. COMPARACIÓN: compara el resultado con la línea base (la foto que se
@@ -13,12 +13,12 @@
 //
 // Sin dependencias: solo Node 18 o superior.
 //
-//   node pruebas/comprobar.mjs                    todo
-//   node pruebas/comprobar.mjs Costitx TCQ        solo los archivos cuyo nombre contenga esos textos
-//   node pruebas/comprobar.mjs --guardar          guardar el resultado actual como línea base
-//   node pruebas/comprobar.mjs --visor=otra.html  probar otra versión del visor sin tocar la buena
+//   node tests/comprobar.mjs                    todo
+//   node tests/comprobar.mjs Costitx TCQ        solo los archivos cuyo nombre contenga esos textos
+//   node tests/comprobar.mjs --guardar          guardar el resultado actual como línea base
+//   node tests/comprobar.mjs --visor=otra.html  probar otra versión del visor sin tocar la buena
 //
-// El procedimiento completo está en PROTOCOLO-PRUEBAS.md.
+// El procedimiento completo está en tests/README.md.
 // ============================================================================
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -27,7 +27,7 @@ import { execSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DATOS = join(RAIZ, 'PRESUPUESTOS-PRUEBA');
+const DATOS = join(RAIZ, 'tests', 'presupuestos');
 const BASE = join(DATOS, '_linea-base.json');   // dentro de la carpeta ignorada por git
 const INFORME = join(DATOS, '_informe.html');   // ídem: lleva importes de clientes
 
