@@ -29,10 +29,13 @@ dependencias), publicado en GitHub Pages.
      archivo sale en rojo, y es lo correcto.
    - Las excepciones por programa que hay hoy están en `docs/formato-bc3.md`
      («Las excepciones por programa»), con sus pruebas. No se añade ninguna sin
-     comprobarla en varios archivos y sin el OK del usuario. Hoy son tres, y
+     comprobarla en varios archivos y sin el OK del usuario. Hoy son cuatro, y
      cada una rompe esta regla a sabiendas:
      - **Presto, líneas `%`:** como cantidad sobre el precio del `%`, no como
        base × porcentaje.
+     - **Presto, suma de costes directos:** con DUO (precio de partida), no con
+       DI. Suposición: así cuadran Torrent Gros y Alqueria, los únicos Presto
+       donde DI y DUO no coinciden (decidido el 02-12-2026).
      - **Presto, unidades de medición (DN):** no se redondean, aunque el campo 3
        diga 2. Lo dice el manual de Presto («el campo N… se aplica sin
        redondear») y lo confirman 3 Presto. Menfis 8 sí las redondea, así que no

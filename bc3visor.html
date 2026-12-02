@@ -243,9 +243,13 @@ const CADENAS = {
   // Portocolom 004333 (-0.006) y Costitx 211.0020 (0.045) solo cuadran sin
   // redondear, y ninguna medición de Presto solo cuadra redondeando. Menfis 8 sí
   // las redondea, como dice su ~K (12 mediciones solo cuadran así).
-  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false, unidades:false,
+  // cdDUO: redondear la suma de costes directos con DUO (precio de partida) y no
+  // con DI. Suposición que encaja: Torrent Gros (DI 5, DUO 2) pasa de 13 a 368
+  // precios que cuadran y Alqueria (DI 4, DUO 2) cuadra entera; en los demás
+  // Presto DUO y DI valen lo mismo. Los TCQ y el ejemplo oficial siguen DI.
+  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false, unidades:false, cdDUO:true,
           nombre:'norma, con las líneas % de Presto'},
-  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,  unidades:true,
+  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,  unidades:true,  cdDUO:false,
           nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
@@ -724,8 +728,8 @@ function cantidadRedondeada(h,decRend){
 // Decimales del coste directo de una partida o compuesto.
 // Decimales de la suma de costes directos, igual para todos los programas: DI si
 // hay campo 3 («sumatorio de los costes directos de la unidad de obra»), DP
-// (casilla 6) si solo hay campo 1.
-const decCD=()=>!K.activo?4:K.decSumaCD;
+// (casilla 6) si solo hay campo 1. Presto, con DUO (CADENAS.presto.cdDUO).
+const decCD=()=>!K.activo?4:(cadena().cdDUO?K.decPrecioPartida:K.decSumaCD);
 
 function calcularPrecios(){
   const memo=new Map(), enProceso=new Set();
