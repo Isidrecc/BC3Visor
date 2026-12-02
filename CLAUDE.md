@@ -27,9 +27,21 @@ dependencias), publicado en GitHub Pages.
    código ni reglas inventadas para que cuadre un archivo.
    - No se cambia el cálculo de todos los archivos por uno que no cuadra: ese
      archivo sale en rojo, y es lo correcto.
-   - Las excepciones por programa que hay hoy están en `docs/formato-bc3.md`,
-     con sus pruebas. No se añade ninguna sin comprobarla en varios archivos y
-     sin el OK del usuario.
+   - Las excepciones por programa que hay hoy están en `docs/formato-bc3.md`
+     («Las excepciones por programa»), con sus pruebas. No se añade ninguna sin
+     comprobarla en varios archivos y sin el OK del usuario. Hoy son tres, y
+     cada una rompe esta regla a sabiendas:
+     - **Presto, líneas `%`:** como cantidad sobre el precio del `%`, no como
+       base × porcentaje.
+     - **Presto, unidades de medición (DN):** no se redondean, aunque el campo 3
+       diga 2. Lo dice el manual de Presto («el campo N… se aplica sin
+       redondear») y lo confirman 3 Presto. Menfis 8 sí las redondea, así que no
+       es una regla general (decidido el 02-12-2026).
+     - **TCQ 5, `~C` de una partida:** es el precio con CI, no el coste directo.
+   - En todo lo demás, el `~K` se lee así: manda el campo 3; si su casilla está
+     vacía, el campo 1; si las dos están vacías, el defecto de la norma, salvo
+     DN, que entonces no se redondea. DD (dimensiones) va aparte: solo se
+     redondea si los dos campos dicen lo mismo.
 2. **Declarado y calculado no se mezclan.** Lo declarado es lo que pone el
    archivo: se guarda como cadena cruda (campos `*Raw`) y se enseña letra a
    letra, solo con la puntuación cambiada (`fmtNum()`). Lo calculado lo obtiene

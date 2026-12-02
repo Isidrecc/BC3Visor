@@ -23,6 +23,7 @@ docs/referencias/
 # Vademécum, estrategia de negocio y roadmap: fuera de git mientras el
 # repositorio sea público. Cuando pase a privado, se pueden quitar estas líneas.
 docs/formato-bc3.md
+docs/imagenes/
 docs/negocio/
 docs/roadmap.md
 

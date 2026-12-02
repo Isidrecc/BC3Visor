@@ -238,9 +238,14 @@ const K = {...K_DEFECTO};
 //           multiplicarlos, como anota el ejemplo oficial
 //   cantCap redondear a DS la cantidad de una partida en su capítulo
 const CADENAS = {
-  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false,
+  // unidades: si se redondean las unidades de las líneas de medición con DN.
+  // Presto no lo hace aunque su campo 3 diga DN = 2: Alqueria 332.0040 (-3.1415),
+  // Portocolom 004333 (-0.006) y Costitx 211.0020 (0.045) solo cuadran sin
+  // redondear, y ninguna medición de Presto solo cuadra redondeando. Menfis 8 sí
+  // las redondea, como dice su ~K (12 mediciones solo cuadran así).
+  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false, unidades:false,
           nombre:'norma, con las líneas % de Presto'},
-  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,
+  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,  unidades:true,
           nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
@@ -381,17 +386,15 @@ function regK(c){
         campo1:(f1[a-1]||'').trim(), campo3:(f3[b-1]||'').trim()});
     }
   }
-  // DN y DD (unidades y dimensiones de una línea de medición). Si los dos campos
-  // se contradicen, no se redondea: Presto deja DN vacío en el campo 1 y escribe
-  // 2 en el campo 3, y no redondea las unidades (Alqueria 332.0040 mide con
-  // -3.1415; Portocolom 004333, con -0.006). Vacío: tampoco se redondea.
-  const decMed=(n1,n3)=>{
-    const a=num(f1[n1-1]);
-    if(!f3) return a;
-    return a===num(f3[n3-1])?a:null;
-  };
-  K.decNum=decMed(1,10);
-  K.decDim=decMed(2,11);
+  // DN (unidades de una línea de medición): manda el campo 3; si su casilla está
+  // vacía, el campo 1; si las dos están vacías, no se redondea. Presto es una
+  // excepción: no las redondea nunca (CADENAS.presto.unidades).
+  const y=f3?num(f3[9]):null;
+  K.decNum=y!==null?y:num(f1[0]);
+  // DD (dimensiones): si los dos campos dicen lo mismo, ese valor; si se
+  // contradicen o el campo 1 está vacío, no se redondea.
+  const d1=num(f1[1]);
+  K.decDim=!f3?d1:(d1===num(f3[10])?d1:null);
   for(const tok of f1){
     const t=tok.trim();
     if(t && num(t)===null){ P.moneda=t; break; }
@@ -854,7 +857,7 @@ function evaluarFormula(expr,v){
 function reglaMedicion(){
   if(!K.activo) return 'sin redondear (el archivo no trae ~K)';
   const f=(d,q)=>d==null?`${q} sin redondear`:`${q} a ${d} decimales`;
-  return `con el ~K: ${f(K.decDim,'dimensiones')}, ${f(K.decNum,'unidades')}`;
+  return `con el ~K: ${f(K.decDim,'dimensiones')}, ${f(cadena().unidades?K.decNum:null,'unidades')}`;
 }
 
 // Valor de cada línea de una ~M, en orden: {valor, formula, heredada, subtotal}.
@@ -863,7 +866,7 @@ function parcialesMedicion(med){
   const out=[];
   let vigente=null;
   const dim=x=>K.activo&&K.decDim!=null?redondea(toNum(x),K.decDim):toNum(x);
-  const uds=x=>K.activo&&K.decNum!=null?redondea(toNum(x),K.decNum):toNum(x);
+  const uds=x=>K.activo&&K.decNum!=null&&cadena().unidades?redondea(toNum(x),K.decNum):toNum(x);
   for(const ln of med.lineas){
     const t=ln.tipoRaw;
     // Subtotales (tipo 1 y 2): la norma dice que sus números no cuentan, pero

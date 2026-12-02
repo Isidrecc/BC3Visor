@@ -1,0 +1,12 @@
+~V|Ejemplo|FIEBDC-3/2016|Presto 21||ANSI||2|
+~K|\2\2\3\2\2\2\2\EUR\|6\13\6\0\21|3\2\\3\3\\2\2\2\2\2\2\2\2\EUR\|
+~C|OBRA##||Reforma de un local|721.18|011226|0|
+~C|01#||Albañilería|721.18|011226|0|
+~C|01.01|m2|Tabique de ladrillo hueco|14.95|011226|0|
+~C|MO01|h|Oficial 1ª|20.00|011226|1|
+~C|MT01|ud|Ladrillo hueco doble|0.15|011226|3|
+~D|OBRA##|01#\1\1\|
+~D|01#|01.01\1\45.5\|
+~D|01.01|MO01\1\0.5\MT01\1\33\|
+~M|01#\01.01|1\1\|45.5|\Pared norte\1\10\\2.5\\Pared sur\2\4.1\\2.5\|
+~T|01.01|Tabique de ladrillo hueco doble recibido con mortero.|
