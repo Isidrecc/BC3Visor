@@ -212,7 +212,9 @@ const K_DEFECTO = {
   decCantRend:3,         // DRS — rendimiento de una línea de descomposición
   decFactor:3,           // DFS — factor de una línea de descomposición
   decRendCap:3,          // DRC — rendimiento en el capítulo (la norma no lo usa en su ejemplo)
-  decSubtotal:2,         // DI  — importe de cada línea de descomposición y su suma
+  decSubtotal:2,         // DI  — importe de cada línea de descomposición
+  decSumaCD:2,           // suma de costes directos: DI del campo 3, o DP (casilla 6) del campo 1
+  campo3:false,          // el ~K trae campo 3 (entonces el CI se redondea con DI)
   decNatural:2,          // DES — precio de un recurso (mano de obra, material...)
   decCompuesto:2,        // DEC — precio de un compuesto dentro de otro
   decPrecioPartida:2,    // DUO — precio de una partida (con CI)
@@ -229,10 +231,6 @@ const K = {...K_DEFECTO};
 // Presto y la norma no redondean igual, aunque el ~K diga lo mismo: lo prueban
 // el ejemplo oficial de FIEBDC y los presupuestos de Presto (docs/formato-bc3.md,
 // apartado 6). Se elige por el programa que declara el ~V.
-//   cd      decimales del coste directo de una partida: DUO (precio de partida)
-//           o DI (importe de línea)
-//   ci      'presto': redondear(CD × (1 + CI), DUO)
-//           'norma' : redondear(CD + redondear(CD × CI, DI), DUO)
 //   pct     líneas '%': 'presto' (cantidad implícita = base × coef / precio,
 //           redondeada a DRS) o 'norma' (base × coef, redondeado a DI)
 //   hijo    precio de un compuesto dentro de otro: su CD tal cual o a DEC
@@ -240,10 +238,10 @@ const K = {...K_DEFECTO};
 //           multiplicarlos, como anota el ejemplo oficial
 //   cantCap redondear a DS la cantidad de una partida en su capítulo
 const CADENAS = {
-  presto:{cd:'DUO', ci:'presto', pct:'presto', hijo:'cd',  factor:false, cantCap:false,
-          nombre:'como Presto'},
-  norma: {cd:'DI',  ci:'norma',  pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,
-          nombre:'como la norma FIEBDC'}
+  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false,
+          nombre:'norma, con las líneas % de Presto'},
+  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,
+          nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
 
@@ -331,6 +329,7 @@ function regK(c){
   K.decFactor         = c1(4,K.decFactor);         // DR: «rendimiento y factor»
   K.decSubtotal       = c1(5,K.decSubtotal);       // DI
   K.decNatural        = c1(6,K.decNatural);        // DP, leído como DES (ver arriba)
+  K.decSumaCD         = c1(6,K.decSumaCD);         // DP: suma de costes directos
   K.decPrecioPartida  = c1(7,K.decPrecioPartida);  // DC
   K.decCompuesto      = c1(7,K.decCompuesto);      // DC: «precio total del concepto»
   K.decPrecioCapitulo = c1(8,K.decPrecioCapitulo); // DM
@@ -361,6 +360,8 @@ function regK(c){
     K.decCantRend       = c3n(5, K.decCantRend);       // DRS
     K.decPrecioPartida  = c3n(7, K.decPrecioPartida);  // DUO
     K.decSubtotal       = c3n(8, K.decSubtotal);       // DI
+    K.decSumaCD         = c3n(8, K.decSumaCD);         // DI: también la suma de costes directos y el CI
+    K.campo3            = true;
     K.decNatural        = c3n(9, K.decNatural);        // DES
     K.decCantMed        = c3n(12,K.decCantMed);        // DS
     K.decParcial        = c3n(13,K.decParcial);        // DSP
@@ -718,7 +719,10 @@ function cantidadRedondeada(h,decRend){
   return decRound(decMul(f,r),decRend);
 }
 // Decimales del coste directo de una partida o compuesto.
-const decCD=()=>!K.activo?4:(cadena().cd==='DI'?K.decSubtotal:K.decPrecioPartida);
+// Decimales de la suma de costes directos, igual para todos los programas: DI si
+// hay campo 3 («sumatorio de los costes directos de la unidad de obra»), DP
+// (casilla 6) si solo hay campo 1.
+const decCD=()=>!K.activo?4:K.decSumaCD;
 
 function calcularPrecios(){
   const memo=new Map(), enProceso=new Set();
@@ -945,17 +949,16 @@ function precioConCI(cod,enCapitulo){
   if(!c) return 0;
   const cd=c.precioCalc!==null?c.precioCalc:toNum(c.precioRaw);
   if(!(c.tipo==='partida' || enCapitulo)) return cd;
-  // La norma: CI = CD × % a DI, y precio = CD + CI a DUO, valga lo que valga el
-  // CI (con CI 0, el precio es el CD redondeado a DUO). Ejemplo oficial:
-  // 98,3980 + 4,4279 = 102,8259 → 102,83.
-  if(K.activo && cadena().ci==='norma'){
+  if(!K.activo) return K.ciPct?redondea(cd*(1+K.ciPct),2):cd;
+  // La norma, igual para todos los programas. Con campo 3, el CI se redondea con
+  // DI y el precio con DUO (ejemplo oficial: 98,3980 + 4,4279 = 102,8259 →
+  // 102,83). Con solo campo 1, que no dice nada del CI, el precio con CI se
+  // redondea con DC (casilla 7). Siempre, también con CI 0.
+  if(K.campo3){
     const ci=decRound(decMul(decFrom(cd),decFrom(K.ciPct)),K.decSubtotal);
     return decNum(decRound(decAdd(decFrom(cd),ci),K.decPrecioPartida));
   }
-  if(K.ciPct)
-    return K.activo?multRed(cd,1+K.ciPct,K.decPrecioPartida)
-                   :redondea(cd*(1+K.ciPct),2);
-  return cd;
+  return multRed(cd,1+K.ciPct,K.decPrecioPartida);
 }
 
 const cacheImporte=new Map();
@@ -1130,8 +1133,8 @@ function renderStats(){
   }
   if(K.activo){
     const tc=K.cadena==='presto'
-      ? 'Redondea como Presto (el ~V dice que lo escribió Presto): el coste directo de una partida con los decimales del precio de partida (DUO), y las líneas % como una cantidad sobre el precio del concepto %. Es lo que reproduce los presupuestos de Presto.'
-      : 'Redondea como la norma FIEBDC y su ejemplo oficial: el coste directo y el CI con los decimales del importe de línea (DI), el precio de partida con los suyos (DUO), los compuestos dentro de otros con DEC, y la cantidad en el capítulo con DS.';
+      ? 'Calcula como la norma FIEBDC, salvo las líneas % (medios auxiliares), que calcula como Presto: como una cantidad sobre el precio del concepto %. Así cuadran los presupuestos de Presto.'
+      : 'Calcula como la norma FIEBDC y su ejemplo oficial: coste directo y CI con los decimales de DI, precio de partida con DUO, compuestos dentro de otros con DEC y cantidad en el capítulo con DS.';
     html+=`<div class="stat" title="${esc(tc)}"><span class="stat-label">Cálculo</span><span class="stat-value" style="color:var(--text-muted)">${esc(cadena().nombre)}</span></div>`;
   }
   if(P.avisosK.length){
@@ -1310,7 +1313,7 @@ function renderDetail(cod,padre){
       const dp=K.activo?K.decPrecioPartida:2;
       const cd=c.precioCalc!==null?c.precioCalc:0;   // coste directo calculado
       const total=precioConCI(cod,true);             // CD + CI, ya redondeado
-      const ciImp=K.activo&&cadena().ci==='norma'     // importe del CI sobre el CD
+      const ciImp=K.activo&&K.campo3                  // importe del CI sobre el CD
         ? redondea(cd*K.ciPct,K.decSubtotal) : cd*K.ciPct;
       const fila=(lbl,val,extra='')=>
         `<div class="dp-row${extra}"><span class="dp-lbl">${lbl}</span><span class="dp-val">${val}</span></div>`;
