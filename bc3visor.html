@@ -240,10 +240,10 @@ const K = {...K_DEFECTO};
 // apartado 6). Se elige por el programa que declara el ~V.
 //   pct     líneas '%': 'presto' (cantidad implícita = base × coef / precio,
 //           redondeada a DRS) o 'norma' (base × coef, redondeado a DI)
-//   hijo    precio de un compuesto dentro de otro: su CD tal cual o a DEC
-//   factor  redondear factor (DFS) y rendimiento (DRS) por separado antes de
-//           multiplicarlos, como anota el ejemplo oficial
-//   cantCap redondear a DS la cantidad de una partida en su capítulo
+// En todo lo demás, Presto calcula como la norma: factor y rendimiento
+// redondeados por separado, compuestos dentro de otros a DEC y cantidad de la
+// partida en su capítulo a DS. En los 30 presupuestos de prueba da lo mismo que
+// sin redondear (comprobado el 04-12-2026).
 const CADENAS = {
   // unidades: si se redondean las unidades de las líneas de medición con DN.
   // Presto no lo hace aunque su campo 3 diga DN = 2: Alqueria 332.0040 (-3.1415),
@@ -254,9 +254,9 @@ const CADENAS = {
   // con DI. Suposición que encaja: Torrent Gros (DI 5, DUO 2) pasa de 13 a 368
   // precios que cuadran y Alqueria (DI 4, DUO 2) cuadra entera; en los demás
   // Presto DUO y DI valen lo mismo. Los TCQ y el ejemplo oficial siguen DI.
-  presto:{pct:'presto', hijo:'cd',  factor:false, cantCap:false, unidades:false, cdDUO:true,
+  presto:{pct:'presto', unidades:false, cdDUO:true,
           nombre:'norma, con las líneas % de Presto'},
-  norma: {pct:'norma',  hijo:'DEC', factor:true,  cantCap:true,  unidades:true,  cdDUO:false,
+  norma: {pct:'norma',  unidades:true,  cdDUO:false,
           nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
@@ -720,17 +720,15 @@ function mascaraPct(cod){
 // (pero un 0 explícito vale 0 — es una partida que no se mide en ese padre).
 const cantidadHijo=h=>
   (h.factorRaw===''?1:toNum(h.factorRaw))*(h.rendRaw===''?1:toNum(h.rendRaw));
-// La misma cantidad, redondeada como pide la cadena (en decimal exacto).
+// La misma cantidad, redondeada como la norma (en decimal exacto).
 // decRend: decimales del rendimiento y del producto (DRS en una descomposición,
-// DS en un capítulo). Con cadena.factor, el factor va antes a DFS y el
-// rendimiento a decRend, como anota el ejemplo oficial de FIEBDC.
+// DS en un capítulo). El factor va antes a DFS y el rendimiento a decRend, por
+// separado, como anota el ejemplo oficial de FIEBDC.
 function cantidadRedondeada(h,decRend){
   const f=decFrom(h.factorRaw===''?1:toNum(h.factorRaw));
   const r=decFrom(h.rendRaw===''?1:toNum(h.rendRaw));
   if(!K.activo) return decMul(f,r);
-  if(cadena().factor)
-    return decRound(decMul(decRound(f,K.decFactor),decRound(r,decRend)),decRend);
-  return decRound(decMul(f,r),decRend);
+  return decRound(decMul(decRound(f,K.decFactor),decRound(r,decRend)),decRend);
 }
 // Decimales del coste directo de una partida o compuesto.
 // Decimales de la suma de costes directos, igual para todos los programas: DI si
@@ -791,7 +789,7 @@ function calcularPrecios(){
         let ph=decFrom(precioDe(h.codigo));
         // Un compuesto (algo con descomposición) dentro de otro: la norma usa su
         // coste directo redondeado a DEC (el ejemplo oficial: 58,6179 → 58,618).
-        if(K.activo && hc && hc.hijos.length && cadena().hijo==='DEC')
+        if(K.activo && hc && hc.hijos.length)
           ph=decRound(ph,K.decCompuesto);
         sub=decMul(ph,cant);
       }
@@ -965,7 +963,7 @@ function cantidadImporte(cod,padre){
   const h=p && p.hijos.find(x=>x.codigo===cod);
   // La norma redondea a DS (total de medición) la cantidad de la partida en su
   // capítulo: 1,02 × 94,7332 = 96,6279 en el ejemplo oficial.
-  if(h) return K.activo && cadena().cantCap
+  if(h) return K.activo
     ? decNum(cantidadRedondeada(h,K.decCantMed)) : cantidadHijo(h);
   const c=get(cod);
   const med=c && (c.mediciones.get(padre)||c.mediciones.get('__sin_padre__'));
