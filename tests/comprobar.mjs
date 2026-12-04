@@ -57,7 +57,8 @@ function navegadorFalso() {
     localStorage: { getItem: () => null, setItem() {} },
     alert: m => { throw new Error('alert: ' + m); },
     fetch: () => { throw new Error('fetch no disponible en las pruebas'); },
-    document: { documentElement: { dataset: {} }, getElementById: elemento, createElement: elemento },
+    document: { documentElement: { dataset: {} }, getElementById: elemento, createElement: elemento,
+                addEventListener() {} },
   };
 }
 
@@ -90,7 +91,7 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
   const veredicto = h => { const m = /calc-(ok|mal|solo)/.exec(h || ''); return m ? m[1] : 'vacio'; };
   const precio = { ok: 0, mal: 0, solo: 0, vacio: 0 };
   const importe = { ok: 0, mal: 0, solo: 0, vacio: 0 };
-  const det = { precio: [], importe: [], medicion: [], ocultos: [], raros: ejemplosRaros };
+  const det = { precio: [], importe: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
   let filas = 0, ocultos = 0, partidasSinDesc = 0;
   const vistos = new Set(), vistas = new Set();
 
@@ -135,18 +136,22 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
   }
 
   // Mediciones: total de las líneas (totalMedicion) contra el total del ~M.
-  // El visor todavía no lo enseña en pantalla (pendiente 2): se mide igual.
   // Con el mismo criterio que la pantalla (comprobarMedicion): cuadra si,
   // redondeando como pide el ~K, reproduce el total declarado de la ~M.
-  const medicion = { ok: 0, mal: 0, alzada: 0 };
+  // «Explicada»: no cuadra, pero la explica un redondeo propio de la partida
+  // (RedParc de Presto); en pantalla sale en ámbar. No cuenta ni como buena ni
+  // como mala.
+  const medicion = { ok: 0, mal: 0, explicada: 0, alzada: 0 };
   for (const c of P.conceptos.values())
     for (const [padre, med] of c.mediciones) {
       if (!med.lineas.length) { medicion.alzada++; continue; }
       if (String(med.totalRaw).trim() === '') continue;
       const r = comprobarMedicion(med, med.totalRaw);
+      const fila = { cod: c.codigo, padre, resumen: c.resumen, unidad: c.unidad,
+                     archivo: toNum(med.totalRaw), calc: r.valor, lineas: med.lineas.length };
       if (r.cuadra) medicion.ok++;
-      else { medicion.mal++; det.medicion.push({ cod: c.codigo, padre, resumen: c.resumen, unidad: c.unidad,
-                                                  archivo: toNum(med.totalRaw), calc: r.valor, lineas: med.lineas.length }); }
+      else if (r.redParc !== null) { medicion.explicada++; det.explicada.push({ ...fila, redParc: r.redParc }); }
+      else { medicion.mal++; det.medicion.push(fila); }
     }
 
   return {
@@ -185,6 +190,7 @@ const METRICAS = [
   ['capítulos cuyo importe NO cuadra', r => r.importe?.mal, -1],
   ['mediciones que cuadran', r => r.medicion?.ok, 'cuadran'],
   ['mediciones que NO cuadran', r => r.medicion?.mal, -1],
+  ['mediciones explicadas por un RedParc (ámbar)', r => r.medicion?.explicada ?? 0, 0],
   ['conceptos que no se pintan', r => r.ocultos, -1],
   ['caracteres raros', r => r.raros, -1],
   ['conceptos leídos', r => r.conceptos, 0],
@@ -256,16 +262,18 @@ const resumenEstados = `${cuenta('igual')} iguales · ${cuenta('MEJORA')} mejora
 
 // ---- Pantalla: resumen corto ---------------------------------------------------
 const frac = o => (o ? `${o.ok}/${o.ok + o.mal}` : '-');
+// Medición: cuadran / comparadas, y aparte las explicadas por un RedParc (ámbar)
+const fracMed = o => frac(o) + (o?.explicada ? ` +${o.explicada} ámbar` : '');
 const col = (s, n) => String(s ?? '').padEnd(n);
 console.log(`\nBC3visor · banco de pruebas · ${archivos.length} presupuestos · código: ${codigo}`);
 console.log(base ? `Comparado con la línea base del ${base.fecha} (código ${base.commit})`
                  : 'Todavía no hay línea base: revisa el informe y guárdala con --guardar.');
 console.log('\n' + col('estado', 9) + col('precios', 11) + col('capítulos', 11) + col('PEM', 6) +
-            col('medición', 13) + col('ocultos', 9) + col('raros', 7) + col('ms', 7) + 'archivo');
+            col('medición', 19) + col('ocultos', 9) + col('raros', 7) + col('ms', 7) + 'archivo');
 for (const { f, ahora: r, estado: e } of fichas) {
-  if (r.error) { console.log(col(e, 9) + `ERROR: ${r.error}`.padEnd(64) + f); continue; }
+  if (r.error) { console.log(col(e, 9) + `ERROR: ${r.error}`.padEnd(70) + f); continue; }
   console.log(col(e, 9) + col(frac(r.precio), 11) + col(frac(r.importe), 11) + col(r.pem.veredicto, 6) +
-              col(frac(r.medicion), 13) + col(r.ocultos, 9) + col(r.raros, 7) + col(r.msTotal, 7) + f);
+              col(fracMed(r.medicion), 19) + col(r.ocultos, 9) + col(r.raros, 7) + col(r.msTotal, 7) + f);
 }
 const conCambios = fichas.filter(x => x.cambios.length);
 if (conCambios.length) {
@@ -290,9 +298,16 @@ const signoPct = x => (isFinite(x) ? (x > 0 ? '+' : '') +
 const SI = t => `<span class="i si" title="${esc(t)}">✓</span>`;
 const NO = t => `<span class="i no" title="${esc(t)}">✗</span>`;
 const NA = t => `<span class="i na" title="${esc(t)}">–</span>`;
-// Para precios, capítulos y mediciones: ✓ si cuadran todos, ✗ si falla alguno
-const icono = (o, que) => !o || !(o.ok + o.mal) ? NA(`No hay ${que} que comparar`)
-  : o.mal ? NO(`Cuadran ${o.ok} de ${o.ok + o.mal} ${que}`) : SI(`Cuadran las ${o.ok} ${que}`);
+const AMB = t => `<span class="i amb" title="${esc(t)}">⚠</span>`;
+// Para precios, capítulos y mediciones: ✓ si cuadran todos, ✗ si falla alguno.
+// Mediciones: ⚠ ámbar si no falla ninguna pero alguna solo la explica un RedParc.
+const icono = (o, que) => {
+  const expl = o?.explicada ? ` (y ${o.explicada} explicadas por un redondeo propio de la partida, RedParc)` : '';
+  if (!o || !(o.ok + o.mal + (o.explicada || 0))) return NA(`No hay ${que} que comparar`);
+  if (o.mal) return NO(`Cuadran ${o.ok} de ${o.ok + o.mal} ${que}${expl}`);
+  if (o.explicada) return AMB(`Cuadran ${o.ok} ${que}${expl}`);
+  return SI(`Cuadran las ${o.ok} ${que}`);
+};
 
 function celdas(r) {
   if (r.error) return `<td class="err" colspan="6">El visor no puede leerlo: ${esc(r.error)}</td>`;
@@ -344,6 +359,10 @@ function detalle(r, cambios) {
   s += tablaDet('Mediciones que no cuadran', d.medicion,
     [['Código'], ['Dentro de'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r']],
     x => [cod(x.cod), cod(x.padre), esc(x.resumen), esc(x.unidad), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc)]);
+  s += tablaDet('Mediciones explicadas por un redondeo propio de la partida (RedParc, en ámbar)', d.explicada || [],
+    [['Código'], ['Dentro de'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Con el ~K', 'r'], ['Diferencia', 'r'], ['Cuadra con', 'r']],
+    x => [cod(x.cod), cod(x.padre), esc(x.resumen), esc(x.unidad), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc),
+          `${x.redParc} ${x.redParc === 1 ? 'decimal' : 'decimales'}`]);
   s += tablaDet('Conceptos que no se pintan en el árbol', d.ocultos,
     [['Código'], ['Cuelga de'], ['Descripción'], ['Tipo FIEBDC']],
     x => [cod(x.cod), cod(x.padre), esc(x.resumen), esc(x.tipoF || '—')], false);
@@ -394,7 +413,7 @@ table.res td.nom{text-align:left;white-space:nowrap;overflow:hidden;text-overflo
 .prog{display:inline-block;min-width:84px;margin-right:8px;font:12px ui-monospace,Consolas,monospace;color:var(--dim)}
 td.err{color:var(--no);text-align:left}
 .i{font-size:18px;font-weight:700;line-height:1;cursor:help}
-.si{color:var(--si)} .no{color:var(--no)} .na{color:var(--na)}
+.si{color:var(--si)} .no{color:var(--no)} .na{color:var(--na)} .amb{color:var(--amb)}
 .b{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid var(--linea);color:var(--dim)}
 .b.mejora{color:#fff;background:var(--si);border-color:var(--si)}
 .b.peor{color:#fff;background:var(--no);border-color:var(--no)}
@@ -430,6 +449,7 @@ ${base ? `comparado con la línea base del ${esc(base.fecha)}` : 'sin línea bas
   <div><b style="color:var(--amb)">${cuenta('REVISAR')}</b>a revisar</div>
 </div>
 <p class="leyenda"><span class="si">✓</span> todo cuadra · <span class="no">✗</span> algo no cuadra ·
+<span class="amb">⚠</span> no cuadra, pero lo explica un redondeo propio de la partida (RedParc de Presto) ·
 <span class="na">–</span> nada que comparar. Pasa el ratón por un icono para ver las cifras; haz clic en una fila para ver qué falla.
 «Cambio» compara con la línea base.</p>
 <table class="res">

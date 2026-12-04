@@ -2,8 +2,8 @@
 <html lang="es" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BC3visor</title>
 <style>
-:root,html[data-theme=dark]{--bg:#0f1117;--bg-card:#1a1d27;--bg-hover:#222635;--bg-active:#2a2f3f;--border:#2e3346;--border-light:#383d52;--text:#e4e6ed;--text-dim:#8b90a5;--text-muted:#5c6178;--accent:#4f8ff7;--accent-soft:rgba(79,143,247,.12);--accent-hover:#6ba1f9;--green:#3ecf8e;--green-soft:rgba(62,207,142,.12);--amber:#f0b429;--red:#ef6b6b;--red-soft:rgba(239,107,107,.14);--radius:8px;--radius-lg:12px;--shadow:0 2px 12px rgba(0,0,0,.3)}
-html[data-theme=light]{--bg:#f5f6f8;--bg-card:#ffffff;--bg-hover:#eef0f4;--bg-active:#e4e7ee;--border:#d8dbe3;--border-light:#c8ccd6;--text:#1a1d27;--text-dim:#555a6e;--text-muted:#888da1;--accent:#2b6fd0;--accent-soft:rgba(43,111,208,.1);--accent-hover:#3b7fe0;--green:#1a9960;--green-soft:rgba(26,153,96,.1);--amber:#c8900a;--red:#d04040;--red-soft:rgba(208,64,64,.1);--shadow:0 2px 8px rgba(0,0,0,.08)}
+:root,html[data-theme=dark]{--bg:#0f1117;--bg-card:#1a1d27;--bg-hover:#222635;--bg-active:#2a2f3f;--border:#2e3346;--border-light:#383d52;--text:#e4e6ed;--text-dim:#8b90a5;--text-muted:#5c6178;--accent:#4f8ff7;--accent-soft:rgba(79,143,247,.12);--accent-hover:#6ba1f9;--green:#3ecf8e;--green-soft:rgba(62,207,142,.12);--amber:#f0b429;--amber-soft:rgba(240,180,41,.14);--red:#ef6b6b;--red-soft:rgba(239,107,107,.14);--radius:8px;--radius-lg:12px;--shadow:0 2px 12px rgba(0,0,0,.3)}
+html[data-theme=light]{--bg:#f5f6f8;--bg-card:#ffffff;--bg-hover:#eef0f4;--bg-active:#e4e7ee;--border:#d8dbe3;--border-light:#c8ccd6;--text:#1a1d27;--text-dim:#555a6e;--text-muted:#888da1;--accent:#2b6fd0;--accent-soft:rgba(43,111,208,.1);--accent-hover:#3b7fe0;--green:#1a9960;--green-soft:rgba(26,153,96,.1);--amber:#c8900a;--amber-soft:rgba(200,144,10,.12);--red:#d04040;--red-soft:rgba(208,64,64,.1);--shadow:0 2px 8px rgba(0,0,0,.08)}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
 button{cursor:pointer;font-family:inherit}
@@ -37,13 +37,19 @@ button{cursor:pointer;font-family:inherit}
 .ttable tbody tr.active td{background:var(--bg-active);box-shadow:inset 3px 0 0 var(--accent)}
 .ttable .num{text-align:right;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:11px;font-variant-numeric:tabular-nums}
 .ttable .cod{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:11px;color:var(--text-dim)}
-.col-cod{width:100px}.col-ud{width:42px}.col-cant{width:76px}.col-med{width:86px}.col-precio{width:88px}.col-calc{width:92px}.col-imp{width:108px}
+.col-cod{width:100px}.col-ud{width:42px}.col-cant{width:76px}.col-med{width:100px}.col-precio{width:88px}.col-calc{width:92px}.col-imp{width:108px}
 /* Celdas de valor CALCULADO: verde si cuadra con lo que declara el archivo,
    rojo si no. Sin color cuando el archivo no declara nada que comparar. */
 .calc{display:inline-block;padding:1px 5px;border-radius:3px}
 .calc-ok{background:var(--green-soft);color:var(--green)}
 .calc-mal{background:var(--red-soft);color:var(--red);font-weight:700}
 .calc-solo{color:var(--text-dim)}
+/* Ámbar: no cuadra, pero hay una explicación (el RedParc de Presto). Lleva un
+   triángulo que enseña la explicación al pasar el ratón o al hacer clic. */
+.calc-expl{background:var(--amber-soft);color:var(--amber);font-weight:700}
+.aviso-ico{display:inline-block;margin-right:3px;color:var(--amber);font-family:'Segoe UI Symbol',system-ui,sans-serif;font-size:12px;line-height:1;cursor:help;vertical-align:middle}
+.aviso-pop{position:fixed;z-index:300;max-width:320px;padding:9px 12px;border-radius:var(--radius);border:1px solid var(--amber);background:var(--bg-card);color:var(--text);box-shadow:var(--shadow);font:12px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;text-align:left;white-space:pre-line}
+.aviso-pop[hidden]{display:none}
 .ttable tr.row-cap td{background:var(--bg-card)}
 .ttable tr.row-cap td.col-resumen{font-weight:600}
 .ttable tr.row-cap:hover td{background:var(--bg-hover)}
@@ -119,7 +125,7 @@ button{cursor:pointer;font-family:inherit}
         <th class="col-resumen">Descripción</th>
         <th class="col-ud">Ud</th>
         <th class="num col-cant">Cantidad</th>
-        <th class="num col-med" title="Recalculada desde las líneas de medición; en verde si coincide con la cantidad declarada">Medición calculada</th>
+        <th class="num col-med" title="Recalculada desde las líneas de medición; en verde si coincide con la cantidad declarada; en ámbar, recalculada con el redondeo propio de la partida (RedParc), porque con el del archivo no coincide">Medición calculada</th>
         <th class="num col-precio">Precio archivo</th>
         <th class="num col-calc">Precio calculado</th>
         <th class="num col-imp">Importe calculado (con CI)</th>
@@ -128,6 +134,7 @@ button{cursor:pointer;font-family:inherit}
     <div class="detail-panel" id="detailPanel"><div class="detail-empty">Selecciona un concepto</div></div>
   </div>
 </div>
+<div id="avisoPop" class="aviso-pop" role="tooltip" hidden></div>
 
 <script>
 'use strict';
@@ -866,10 +873,16 @@ function reglaMedicion(){
 
 // Valor de cada línea de una ~M, en orden: {valor, formula, heredada, subtotal}.
 // valor NaN = fórmula que no se puede evaluar.
-function parcialesMedicion(med){
+// `decLinea` (opcional): redondear las dimensiones y el parcial de cada línea a
+// esos decimales en lugar de los del ~K. Solo para probar el RedParc de Presto
+// (ver comprobarMedicion); las unidades siguen como siempre.
+function parcialesMedicion(med,decLinea){
   const out=[];
   let vigente=null;
-  const dim=x=>K.activo&&K.decDim!=null?redondea(toNum(x),K.decDim):toNum(x);
+  const conLinea=decLinea!=null;
+  const decPar=conLinea?decLinea:K.decParcial;
+  const dim=x=>conLinea?redondea(toNum(x),decLinea)
+    : K.activo&&K.decDim!=null?redondea(toNum(x),K.decDim):toNum(x);
   const uds=x=>K.activo&&K.decNum!=null&&cadena().unidades?redondea(toNum(x),K.decNum):toNum(x);
   for(const ln of med.lineas){
     const t=ln.tipoRaw;
@@ -882,7 +895,7 @@ function parcialesMedicion(med){
     if(t==='3' && ln.comentario) vigente=ln.comentario;
     if(vigente!==null && (t==='3' || t==='')){
       const r=evaluarFormula(vigente,{a:uds(ln.nRaw),b:dim(ln.lRaw),c:dim(ln.aRaw),d:dim(ln.hRaw)});
-      out.push({valor:isFinite(r)?(K.activo?redondea(r,K.decParcial):r):NaN,
+      out.push({valor:isFinite(r)?(K.activo||conLinea?redondea(r,decPar):r):NaN,
                 formula:vigente, heredada:t!=='3'});
       continue;
     }
@@ -891,18 +904,18 @@ function parcialesMedicion(med){
     if(!fs.length){ out.push({valor:0,formula:null,heredada:false}); continue; }
     let acc={m:1n,e:0};
     for(const x of fs) acc=decMul(acc,decFrom(x));
-    out.push({valor:K.activo?decNum(decRound(acc,K.decParcial)):fs.reduce((a,b)=>a*b,1),
+    out.push({valor:K.activo||conLinea?decNum(decRound(acc,decPar)):fs.reduce((a,b)=>a*b,1),
               formula:null, heredada:false});
   }
   return out;
 }
 
-function totalMedicion(med){
+function totalMedicion(med,decLinea){
   if(!med) return 0;
   // Sin líneas de detalle es una partida alzada: vale el total declarado.
   if(!med.lineas.length) return toNum(med.totalRaw);
   let suma=DEC_CERO;
-  for(const p of parcialesMedicion(med)){
+  for(const p of parcialesMedicion(med,decLinea)){
     if(!isFinite(p.valor)) return NaN;
     suma=decAdd(suma,decFrom(p.valor));
   }
@@ -910,13 +923,30 @@ function totalMedicion(med){
 }
 
 // Comprueba una medición contra un valor declarado, al último decimal (DS).
-// Devuelve {valor, cuadra}; cuadra null si no hay con qué comparar.
+// Devuelve {valor, cuadra, redParc}; cuadra null si no hay con qué comparar.
+// RedParc: en Presto cada partida puede redondear las dimensiones y la cantidad
+// de sus líneas con sus propios decimales (campo «RedParc» del concepto, manual
+// de Presto, «Mediciones · Dimensiones»), y el BC3 no tiene sitio para ese dato.
+// Si una medición de Presto no cuadra con el ~K, se prueba el mismo número de
+// decimales, de 0 a 4, para las dimensiones y la cantidad de cada línea; el
+// resto, igual. Si alguno reproduce lo declarado, redParc = esos decimales (el
+// menor) y valorRedParc = el total que sale con ellos: la medición no cuadra,
+// pero queda explicada. Si no, los dos son null.
+// Caso que lo motivó: GMTGRF02 de Nova EBAR, que solo cuadra con 3.
 function comprobarMedicion(med,declaradoRaw){
   const dec=K.activo?K.decCantMed:3;
   const decl=String(declaradoRaw||'').trim();
   const valor=totalMedicion(med);
-  if(decl==='' || !isFinite(valor)) return {valor, cuadra:null};
-  return {valor, cuadra:redondea(valor,dec).toFixed(dec)===redondea(toNum(decl),dec).toFixed(dec)};
+  const r={valor, cuadra:null, redParc:null, valorRedParc:null};
+  if(decl==='' || !isFinite(valor)) return r;
+  const igual=v=>redondea(v,dec).toFixed(dec)===redondea(toNum(decl),dec).toFixed(dec);
+  r.cuadra=igual(valor);
+  if(r.cuadra || K.cadena!=='presto' || !med.lineas.length) return r;
+  for(let d=0; d<=4; d++){
+    const v=totalMedicion(med,d);
+    if(isFinite(v) && igual(v)){ r.redParc=d; r.valorRedParc=v; break; }
+  }
+  return r;
 }
 function medicionCalculada(cod,padre){
   const c=get(cod);
@@ -1177,11 +1207,16 @@ function cantidadDeclarada(cod,padre){
 function medDeFila(cod,padre,c,cant){
   const med=c.mediciones.get(padre)||c.mediciones.get('__sin_padre__');
   if(!med || !med.lineas.length) return '';
-  return celdaMedicion(med, cant.raw, 'Medición recalculada desde sus líneas');
+  return celdaMedicion(med, cant.raw, 'Medición recalculada desde sus líneas', true);
 }
 // Celda de medición recalculada: verde si reproduce lo declarado redondeando
-// como pide el ~K, rojo si no.
-function celdaMedicion(med,declaradoRaw,queEs){
+// como pide el ~K, rojo si no. Ámbar, con un triángulo de aviso, si no cuadra
+// pero lo explica un redondeo propio de la partida (RedParc, comprobarMedicion).
+// En ámbar, `conRedParc` dice qué número se enseña: el calculado con los
+// decimales del RedParc (el árbol) o el calculado con el ~K (el panel de
+// detalle, cuyos parciales están calculados con el ~K y tienen que sumarlo).
+// La ventanita del triángulo da siempre los tres: declarado, RedParc y ~K.
+function celdaMedicion(med,declaradoRaw,queEs,conRedParc){
   const dec=K.activo?K.decCantMed:3;
   const r=comprobarMedicion(med,declaradoRaw);
   if(!isFinite(r.valor))
@@ -1189,11 +1224,61 @@ function celdaMedicion(med,declaradoRaw,queEs){
   const txt=fmtCalc(r.valor,dec);
   if(r.cuadra===null)
     return `<span class="calc calc-solo" title="${esc(queEs)} — el archivo no declara un valor con el que compararlo">${esc(txt)}</span>`;
+  const decl=fmtNum(declaradoRaw);
   const t=r.cuadra
-    ? `${queEs} (${reglaMedicion()}). Coincide con lo que declara el archivo (${fmtNum(declaradoRaw)}).`
-    : `${queEs} (${reglaMedicion()}). NO coincide: el archivo declara ${fmtNum(declaradoRaw)} y sale ${txt}.`;
+    ? `${queEs} (${reglaMedicion()}). Coincide con lo que declara el archivo (${decl}).`
+    : `${queEs} (${reglaMedicion()}). NO coincide: el archivo declara ${decl} y sale ${txt}.`;
+  if(r.redParc!==null){
+    const d=r.redParc, nd=`${d} ${d===1?'decimal':'decimales'}`;
+    const txtRP=fmtCalc(r.valorRedParc,dec);
+    const aviso='Esta partida no cuadra con el redondeo declarado en el resto del archivo .bc3. '+
+      'Presto permite aplicar un redondeo específico a una única partida independientemente '+
+      'del redondeo declarado de forma general en el archivo. '+
+      `Parece que el autor de este archivo aplicó un redondeo de ${nd} a esta partida en concreto.\n\n`+
+      `Declarado en el archivo: ${decl}\n`+
+      `Calculado con ${nd}: ${txtRP}, cuadra\n`+
+      `Calculado con el redondeo general del archivo (~K): ${txt}, no cuadra`;
+    const tRP=`${queEs} redondeando las dimensiones y la cantidad de cada línea a ${nd} (RedParc). `+
+      `Coincide con lo que declara el archivo (${decl}). Con el redondeo del ~K sale ${txt}.`;
+    return iconoAviso(aviso)+(conRedParc
+      ? `<span class="calc calc-expl" title="${esc(tRP)}">${esc(txtRP)}</span>`
+      : `<span class="calc calc-expl" title="${esc(t)}">${esc(txt)}</span>`);
+  }
   return `<span class="calc ${r.cuadra?'calc-ok':'calc-mal'}" title="${esc(t)}">${esc(txt)}</span>`;
 }
+
+// ---- Aviso: triángulo ámbar con su explicación ------------------------------
+// Ventanita propia, sin librerías (regla 4 del CLAUDE.md). Aparece al pasar el
+// ratón por el triángulo y se va al quitarlo. Un clic la deja fija (sirve
+// también en pantallas táctiles) hasta otro clic en cualquier sitio. Es una
+// sola, fuera del árbol, para que las celdas no la recorten.
+let avisoFijo=null;
+function iconoAviso(texto){
+  return `<span class="aviso-ico" data-aviso="${esc(texto)}" role="img" aria-label="${esc(texto)}" `+
+    `onmouseenter="avisoVer(this)" onmouseleave="avisoQuitar(false)" onclick="avisoClic(event,this)">⚠&#xFE0E;</span>`;
+}
+function avisoVer(el){
+  const pop=document.getElementById('avisoPop');
+  pop.textContent=el.dataset.aviso;
+  pop.hidden=false;
+  const r=el.getBoundingClientRect(), w=pop.offsetWidth, h=pop.offsetHeight;
+  let y=r.bottom+6;
+  if(y+h>innerHeight-8) y=r.top-h-6;
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px';
+  pop.style.top=Math.max(8,y)+'px';
+}
+function avisoQuitar(forzar){
+  if(avisoFijo && !forzar) return;
+  avisoFijo=null;
+  document.getElementById('avisoPop').hidden=true;
+}
+function avisoClic(ev,el){
+  ev.stopPropagation();   // que el clic no seleccione la fila
+  if(avisoFijo===el){ avisoQuitar(true); return; }
+  avisoFijo=el; avisoVer(el);
+}
+document.addEventListener('click',()=>avisoQuitar(true));
+document.addEventListener('scroll',()=>avisoQuitar(true),true);
 
 function renderTree(){
   const tb=document.getElementById('treeBody');
