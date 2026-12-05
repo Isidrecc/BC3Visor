@@ -102,3 +102,17 @@ limpia de este archivo.
 | 14 | ✓ 240,00 | ✗ las líneas dan 10 y se declara 12: el archivo no cuadra consigo mismo |
 | 15 | ✗ 140,00 (declara 200) | ✓ 10 contra la `~M`; el importe usa el 7 del `~D`, como Presto 8.8 |
 
+## Subtotales de medición (05-12-2026)
+
+`subtotales.bc3` es un BC3 sintético con cinco partidas, P1 a P5, cuyas
+mediciones mezclan líneas normales y subtotales (tipo 1 y 2) con números. Sirve
+para ver si Presto suma los números de un subtotal, que la norma dice que se
+ignoran.
+
+- `SUBTOTALES_Presupuesto y mediciones.RTF`: el listado que imprime Presto 8.8.
+  En P2, una línea de 2 y un subtotal con 4 dan un parcial de 4,00 y un subtotal
+  de 6,00: **Presto suma los números del subtotal**. Igual en P3, P4 (tipo 2) y P5.
+- `subtotales - exportado Presto8.8.bc3`: el mismo archivo exportado por Presto
+  8.8. No sirve para comprobar las mediciones: Presto tomó P1 a P5 por materiales
+  (suposición: por empezar su código por P) y escribió como total la cantidad del
+  `~D`, 1.

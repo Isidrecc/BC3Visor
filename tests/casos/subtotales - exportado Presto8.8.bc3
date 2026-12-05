@@ -1,0 +1,16 @@
+~V|SOFT S.A.|FIEBDC-3/2002|Presto 8.8||ANSI|
+~K|\2\2\3\2\2\2\2\EUR\|0|
+~C|C1#||Capitulo de prueba|50|051226|0|
+~D|C1#|P1\1\1\P2\1\1\P3\1\1\P4\1\1\P5\1\1\|
+~C|P1|m|P1 normales y subtotal vacio|10|051226|3|
+~C|P2|m|P2 normal y subtotal con 4|10|051226|3|
+~C|P3|m|P3 solo subtotal con 4|10|051226|3|
+~C|P4|m|P4 subtotal acumulado con 4|10|051226|3|
+~C|P5|m|P5 subtotal con 4 en medio|10|051226|3|
+~C|SUBT##||Prueba de subtotales|50|051226|0|
+~D|SUBT##|C1\1\1\|
+~M|C1#\P1|1\1\|1|\linea A\2\\\\\linea B\3\\\\1\subtotal vacio\\\\\|
+~M|C1#\P2|1\2\|1|\linea A\2\\\\1\subtotal con 4\4\\\\|
+~M|C1#\P3|1\3\|1|1\subtotal con 4\4\\\\|
+~M|C1#\P4|1\4\|1|\linea A\2\\\\2\acumulado con 4\4\\\\|
+~M|C1#\P5|1\5\|1|\linea A\2\\\\1\subtotal con 4\4\\\\\linea B\3\\\\|

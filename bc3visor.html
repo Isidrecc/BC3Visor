@@ -254,9 +254,13 @@ const CADENAS = {
   // con DI. Suposición que encaja: Torrent Gros (DI 5, DUO 2) pasa de 13 a 368
   // precios que cuadran y Alqueria (DI 4, DUO 2) cuadra entera; en los demás
   // Presto DUO y DI valen lo mismo. Los TCQ y el ejemplo oficial siguen DI.
-  presto:{pct:'presto', unidades:false, cdDUO:true,
+  // subtotales: si los números de una línea de subtotal (tipo 1 o 2) cuentan. La
+  // norma dice que no; Presto los suma como una línea normal: lo hace el Presto 11
+  // del Anexo 66.03.01 (47.124 líneas) y lo confirmó Presto 8.8 con
+  // tests/casos/subtotales.bc3 (05-12-2026). Los demás Presto los dejan vacíos.
+  presto:{pct:'presto', unidades:false, cdDUO:true,  subtotales:true,
           nombre:'norma, con las líneas % de Presto'},
-  norma: {pct:'norma',  unidades:true,  cdDUO:false,
+  norma: {pct:'norma',  unidades:true,  cdDUO:false, subtotales:false,
           nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
@@ -884,12 +888,10 @@ function parcialesMedicion(med,decLinea){
   const uds=x=>K.activo&&K.decNum!=null&&cadena().unidades?redondea(toNum(x),K.decNum):toNum(x);
   for(const ln of med.lineas){
     const t=ln.tipoRaw;
-    // Subtotales (tipo 1 y 2): la norma dice que sus números no cuentan, pero
-    // Presto 11 escribe líneas de tipo 1 con unidades y las cuenta (Anexo
-    // 66.03.01: 128 mediciones). Sin números valen 0; con números, como una
-    // línea normal.
+    // Subtotales (tipo 1 y 2): según la norma valen 0 aunque lleven números. En
+    // Presto, si llevan números, cuentan como una línea normal (CADENAS.subtotales).
     const conDatos=[ln.nRaw,ln.lRaw,ln.aRaw,ln.hRaw].some(x=>toNum(x)!==0);
-    if((t==='1'||t==='2') && !conDatos){ out.push({valor:0,formula:null,heredada:false,subtotal:true}); continue; }
+    if((t==='1'||t==='2') && (!conDatos || !cadena().subtotales)){ out.push({valor:0,formula:null,heredada:false,subtotal:true}); continue; }
     if(t==='3' && ln.comentario) vigente=ln.comentario;
     if(vigente!==null && (t==='3' || t==='')){
       const r=evaluarFormula(vigente,{a:uds(ln.nRaw),b:dim(ln.lRaw),c:dim(ln.aRaw),d:dim(ln.hRaw)});
