@@ -258,9 +258,14 @@ const CADENAS = {
   // norma dice que no; Presto los suma como una línea normal: lo hace el Presto 11
   // del Anexo 66.03.01 (47.124 líneas) y lo confirmó Presto 8.8 con
   // tests/casos/subtotales.bc3 (05-12-2026). Los demás Presto los dejan vacíos.
-  presto:{pct:'presto', unidades:false, cdDUO:true,  subtotales:true,
+  // formulaHereda: si una fórmula (línea de tipo 3) vale también para las líneas
+  // normales de debajo, hasta la siguiente fórmula. La norma dice que sí; Presto
+  // 8.8 la aplica solo a su línea (tests/casos/casos-clasificacion-v2.bc3, caso
+  // 10: Presto 17, norma 19). Ningún Presto de prueba tiene líneas normales debajo
+  // de una fórmula. No comprobado en Presto moderno (06-12-2026).
+  presto:{pct:'presto', unidades:false, cdDUO:true,  subtotales:true,  formulaHereda:false,
           nombre:'norma, con las líneas % de Presto'},
-  norma: {pct:'norma',  unidades:true,  cdDUO:false, subtotales:false,
+  norma: {pct:'norma',  unidades:true,  cdDUO:false, subtotales:false, formulaHereda:true,
           nombre:'norma FIEBDC'}
 };
 const cadena=()=>CADENAS[K.cadena];
@@ -893,7 +898,7 @@ function parcialesMedicion(med,decLinea){
     const conDatos=[ln.nRaw,ln.lRaw,ln.aRaw,ln.hRaw].some(x=>toNum(x)!==0);
     if((t==='1'||t==='2') && (!conDatos || !cadena().subtotales)){ out.push({valor:0,formula:null,heredada:false,subtotal:true}); continue; }
     if(t==='3' && ln.comentario) vigente=ln.comentario;
-    if(vigente!==null && (t==='3' || t==='')){
+    if(vigente!==null && (t==='3' || (t==='' && cadena().formulaHereda))){
       const r=evaluarFormula(vigente,{a:uds(ln.nRaw),b:dim(ln.lRaw),c:dim(ln.aRaw),d:dim(ln.hRaw)});
       out.push({valor:isFinite(r)?(K.activo||conLinea?redondea(r,decPar):r):NaN,
                 formula:vigente, heredada:t!=='3'});

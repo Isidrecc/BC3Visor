@@ -29,7 +29,7 @@ dependencias), publicado en GitHub Pages.
      archivo sale en rojo, y es lo correcto.
    - Las excepciones por programa que hay hoy están en `docs/formato-bc3.md`
      (capítulo 14, «Las excepciones de BC3visor»), con sus pruebas. No se añade ninguna sin
-     comprobarla en varios archivos y sin el OK del usuario. Hoy son cinco, y
+     comprobarla en varios archivos y sin el OK del usuario. Hoy son seis, y
      cada una rompe esta regla a sabiendas:
      - **Presto, líneas `%`:** como cantidad sobre el precio del `%`, no como
        base × porcentaje.
@@ -43,6 +43,11 @@ dependencias), publicado en GitHub Pages.
      - **Presto, subtotales de medición (tipo 1 o 2) con números:** se suman
        como una línea normal; la norma dice que se ignoran. Comprobado con
        Presto 8.8 y `tests/casos/subtotales.bc3` (decidido el 05-12-2026).
+     - **Presto, fórmulas de medición (tipo 3):** valen solo para su línea, no
+       para las líneas normales de debajo como dice la norma. Comprobado con
+       Presto 8.8 (caso 10 de `tests/casos/casos-clasificacion-v2.bc3`); no
+       comprobado con un Presto moderno. Hoy no cambia ningún resultado
+       (decidido el 06-12-2026).
      - **TCQ 5, `~C` de una partida:** es el precio con CI, no el coste directo.
    - En todo lo demás, el `~K` se lee así: manda el campo 3; si su casilla está
      vacía, el campo 1; si las dos están vacías, el defecto de la norma, salvo
