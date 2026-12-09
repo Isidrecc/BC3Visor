@@ -90,7 +90,7 @@ prueba es exactamente lo que se publica.
 
 | Pregunta | Dónde está la respuesta |
 |---|---|
-| **¿Qué falla ahora?** | En el **informe**, `tests/presupuestos/_informe.html`, que se reescribe en cada ejecución y se abre con doble clic en el navegador. Es una fila por presupuesto con un ✓ verde o una ✗ roja en cada columna (lectura, precios, capítulos, PEM, mediciones, árbol), o un ⚠ ámbar en mediciones (ver «Las mediciones explicadas», abajo). Pasando el ratón por un icono se ven las cifras. Con un clic en la fila se despliega qué falla: el PEM y las tablas de precios de partida, capítulos y mediciones que no cuadran, con código, descripción, valor del archivo, valor calculado y diferencia, de mayor a menor, y los conceptos que no se pintan |
+| **¿Qué falla ahora?** | En el **informe**, `tests/presupuestos/_informe.html`, que se reescribe en cada ejecución y se abre con doble clic en el navegador. Es una fila por presupuesto con un ✓ verde o una ✗ roja en cada columna (lectura, precios, capítulos, PEM, mediciones, árbol), o un ⚠ ámbar en capítulos, PEM y mediciones (ver «Los capítulos explicados» y «Las mediciones explicadas», abajo). Pasando el ratón por un icono se ven las cifras. Con un clic en la fila se despliega qué falla: el PEM y las tablas de precios de partida, capítulos y mediciones que no cuadran, con código, descripción, valor del archivo, valor calculado y diferencia, de mayor a menor, y los conceptos que no se pintan |
 | **¿Qué ha cambiado desde la última vez?** | En la **comparación con la línea base**, al final de la pantalla y en el informe. La línea base es una **foto** de los resultados que se guardó la última vez que se dio un cambio por bueno. No dice qué está bien: dice qué es distinto de entonces. Así se ve si un cambio arregla o rompe algo |
 
 ### Las columnas
@@ -100,8 +100,8 @@ En pantalla, cada presupuesto sale en una línea:
 | Columna | Qué es | Cuándo es mejor |
 |---|---|---|
 | `precios` | Partidas con descomposición cuyo precio calculado cuadra con el `~C` (cuadran / total). Cada partida cuenta una vez | Más alto |
-| `capítulos` | Capítulos cuyo importe calculado cuadra con el `~C` | Más alto |
-| `PEM` | Veredicto del PEM: `ok`, `mal`, o `solo` si el archivo no declara con qué compararlo | `ok` |
+| `capítulos` | Capítulos cuyo importe calculado cuadra con el `~C`. Si sale `+N ámbar`, son los **explicados** por la opción `CalcIndAlz` de Presto (ver abajo). No cuentan ni como buenos ni como malos | Más alto |
+| `PEM` | Veredicto del PEM: `ok`, `mal`, `ámbar` si lo explica `CalcIndAlz`, o `solo` si el archivo no declara con qué compararlo | `ok` |
 | `medición` | Mediciones con líneas cuya suma reproduce el total de la `~M` redondeando los factores como pide el `~K` (la columna «Medición calculada» del visor). Si sale `+N ámbar`, son las **explicadas**: no cuadran con el `~K`, pero sí redondeando sus líneas con unos decimales propios de la partida (el `RedParc` de Presto, ver abajo). No cuentan ni como buenas ni como malas | Más alto |
 | `ocultos` | Hijos que un `~D` nombra y que no existen como concepto: el árbol no los puede pintar | Más bajo |
 | `raros` | Caracteres que delatan una codificación mal elegida | 0 |
@@ -115,6 +115,15 @@ alguno da el total declarado, la medición sale en ámbar, con un triángulo que
 lo explica. En el informe salen aparte, con su propia tabla, y el icono de la
 columna es un ⚠ ámbar si no falla ninguna medición pero hay alguna explicada.
 Ejemplo: `GMTGRF02` de Nova EBAR, que solo cuadra con 3 decimales.
+
+**Los capítulos explicados (ámbar).** Presto tiene una opción, `CalcIndAlz`,
+para no sumar el CI (costes indirectos) a las partidas sin descomposición, y el
+BC3 no la guarda. Cuando el importe de un capítulo de un Presto no cuadra, el
+visor lo recalcula sin sumar el CI a ninguna de esas partidas, tampoco a las de
+sus subcapítulos. Si da exactamente lo declarado, el capítulo sale en ámbar, con
+un triángulo que lo explica. Un capítulo que contiene otro en ámbar, y el PEM,
+se comprueban igual. En el informe salen aparte, con su propia tabla. Ejemplo: los
+capítulos `03#` y `04#` de Costitx, y su PEM.
 
 **«Cuadra» no quiere decir «está bien».** Un rojo puede ser culpa del archivo
 (lo que el visor tiene que delatar) o culpa nuestra (un cálculo que no replica a

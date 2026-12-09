@@ -88,17 +88,19 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
     if (n) { raros += n; if (ejemplosRaros.length < 10) ejemplosRaros.push({ cod: c.codigo, resumen: c.resumen }); }
   }
 
-  const veredicto = h => { const m = /calc-(ok|mal|solo)/.exec(h || ''); return m ? m[1] : 'vacio'; };
+  // calc-expl: ámbar, explicado por una opción de Presto que el .bc3 no guarda.
+  const veredicto = h => { const m = /calc-(ok|mal|solo|expl)/.exec(h || ''); return m ? (m[1] === 'expl' ? 'explicado' : m[1]) : 'vacio'; };
   const precio = { ok: 0, mal: 0, solo: 0, vacio: 0 };
-  const importe = { ok: 0, mal: 0, solo: 0, vacio: 0 };
-  const det = { precio: [], importe: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
+  const importe = { ok: 0, mal: 0, solo: 0, vacio: 0, explicado: 0 };
+  const det = { precio: [], importe: [], importeExpl: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
   let filas = 0, ocultos = 0, partidasSinDesc = 0;
   const vistos = new Set(), vistas = new Set();
 
   // El mismo recorrido que renderTree()/filaNodo(), con todo desplegado: todo
   // lo que cuelga de un capítulo es una fila. «No se pintan» son los hijos que
   // un ~D nombra y que no existen como concepto.
-  function recorrer(cod, padre, prof) {
+  // n: la línea (desde 1) que ocupa en el ~D de su padre, como en filaNodo().
+  function recorrer(cod, padre, prof, n) {
     const c = get(cod);
     if (!c) { ocultos++; det.ocultos.push({ cod, padre, resumen: '(no existe en el archivo)', tipo: '', tipoF: '' }); return; }
     const clave = padre + '>' + cod;
@@ -116,23 +118,31 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
                                          calc: K.cPartida === 'conCI' ? precioConCI(cod, true) : c.precioCalc });
       return;
     }
-    const v = veredicto(importeDeFila(cod, padre, c)); importe[v]++;
+    const v = veredicto(importeDeFila(cod, padre, c, n)); importe[v]++;
     if (v === 'mal') det.importe.push({ cod, padre, resumen: c.resumen,
-                                        archivo: toNum(c.precioRaw), calc: importeCalculado(cod, padre) });
-    for (const h of c.hijos) recorrer(h.codigo, cod, prof + 1);
+                                        archivo: toNum(c.precioRaw), calc: importeCalculado(cod, padre, n) });
+    // Explicado por CalcIndAlz de Presto (explicaCalcIndAlz): en ámbar.
+    if (v === 'explicado') det.importeExpl.push({ cod, padre, resumen: c.resumen, archivo: toNum(c.precioRaw),
+                                                  calc: importeCalculado(cod, padre, n), sinCI: importeCalculado(cod, padre, n, true) });
+    c.hijos.forEach((h, i) => recorrer(h.codigo, cod, prof + 1, i + 1));
   }
   const raiz = get(P.raiz);
-  if (raiz) for (const h of raiz.hijos) recorrer(h.codigo, P.raiz, 0);
+  if (raiz) raiz.hijos.forEach((h, i) => recorrer(h.codigo, P.raiz, 0, i + 1));
 
   // PEM: como renderStats(), suma de los capítulos de primer nivel.
   let pem = { calculado: null, archivo: raiz ? raiz.precioRaw : '', veredicto: 'vacio' };
   if (raiz && raiz.hijos.length) {
     const dec = K.activo ? K.decImporte : 2;
     let s = 0;
-    for (const h of raiz.hijos) s += importeCalculado(h.codigo, P.raiz);
+    raiz.hijos.forEach((h, i) => { s += importeCalculado(h.codigo, P.raiz, i + 1); });
     const v = redondea(s, dec);
+    const alz = explicaCalcIndAlz(v, raiz.precioRaw, () => {
+      let t = 0; raiz.hijos.forEach((h, i) => { t += importeCalculado(h.codigo, P.raiz, i + 1, true); });
+      return redondea(t, dec);
+    });
     pem = { calculado: v.toFixed(dec), archivo: raiz.precioRaw,
-            veredicto: veredicto(celdaCalc(v, raiz.precioRaw, dec, 'PEM')) };
+            veredicto: alz !== null ? 'explicado' : veredicto(celdaCalc(v, raiz.precioRaw, dec, 'PEM')) };
+    if (alz !== null) pem.sinCI = alz.toFixed(dec);
   }
 
   // Mediciones: total de las líneas (totalMedicion) contra el total del ~M.
@@ -141,9 +151,15 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
   // «Explicada»: no cuadra, pero la explica un redondeo propio de la partida
   // (RedParc de Presto); en pantalla sale en ámbar. No cuenta ni como buena ni
   // como mala.
+  // Cada ~M cuenta una vez: regM() guarda la misma medición con la clave
+  // «padre\línea» (si el archivo da posición) y con la de solo padre.
   const medicion = { ok: 0, mal: 0, explicada: 0, alzada: 0 };
-  for (const c of P.conceptos.values())
-    for (const [padre, med] of c.mediciones) {
+  for (const c of P.conceptos.values()) {
+    const contadas = new Set();
+    for (const [clave, med] of c.mediciones) {
+      if (contadas.has(med)) continue;
+      contadas.add(med);
+      const padre = clave.split('\\')[0];
       if (!med.lineas.length) { medicion.alzada++; continue; }
       if (String(med.totalRaw).trim() === '') continue;
       const r = comprobarMedicion(med, med.totalRaw);
@@ -153,6 +169,7 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
       else if (r.redParc !== null) { medicion.explicada++; det.explicada.push({ ...fila, redParc: r.redParc }); }
       else { medicion.mal++; det.medicion.push(fila); }
     }
+  }
 
   return {
     programa: P.programa, formato: P.version, obra: raiz ? String(raiz.resumen).slice(0, 100) : '',
@@ -188,6 +205,7 @@ const METRICAS = [
   ['partidas cuyo precio NO cuadra', r => r.precio?.mal, -1],
   ['capítulos cuyo importe cuadra', r => r.importe?.ok, 'cuadran'],
   ['capítulos cuyo importe NO cuadra', r => r.importe?.mal, -1],
+  ['capítulos explicados por CalcIndAlz (ámbar)', r => r.importe?.explicado ?? 0, 0],
   ['mediciones que cuadran', r => r.medicion?.ok, 'cuadran'],
   ['mediciones que NO cuadran', r => r.medicion?.mal, -1],
   ['mediciones explicadas por un RedParc (ámbar)', r => r.medicion?.explicada ?? 0, 0],
@@ -198,7 +216,7 @@ const METRICAS = [
   ['partidas', r => r.partida, 0],
   ['PEM calculado', r => r.pem?.calculado, 0],
 ];
-const RANGO_PEM = { ok: 2, solo: 1, vacio: 1, mal: 0 };
+const RANGO_PEM = { ok: 2, explicado: 1.5, solo: 1, vacio: 1, mal: 0 };
 
 function comparar(antes, ahora) {
   const c = [];
@@ -262,18 +280,20 @@ const resumenEstados = `${cuenta('igual')} iguales · ${cuenta('MEJORA')} mejora
 
 // ---- Pantalla: resumen corto ---------------------------------------------------
 const frac = o => (o ? `${o.ok}/${o.ok + o.mal}` : '-');
-// Medición: cuadran / comparadas, y aparte las explicadas por un RedParc (ámbar)
-const fracMed = o => frac(o) + (o?.explicada ? ` +${o.explicada} ámbar` : '');
+// Cuadran / comparados, y aparte los explicados en ámbar: mediciones por un
+// RedParc, capítulos por CalcIndAlz.
+const ambar = o => o?.explicada || o?.explicado || 0;
+const fracAmb = o => frac(o) + (ambar(o) ? ` +${ambar(o)} ámbar` : '');
 const col = (s, n) => String(s ?? '').padEnd(n);
 console.log(`\nBC3visor · banco de pruebas · ${archivos.length} presupuestos · código: ${codigo}`);
 console.log(base ? `Comparado con la línea base del ${base.fecha} (código ${base.commit})`
                  : 'Todavía no hay línea base: revisa el informe y guárdala con --guardar.');
-console.log('\n' + col('estado', 9) + col('precios', 11) + col('capítulos', 11) + col('PEM', 6) +
+console.log('\n' + col('estado', 9) + col('precios', 11) + col('capítulos', 19) + col('PEM', 6) +
             col('medición', 19) + col('ocultos', 9) + col('raros', 7) + col('ms', 7) + 'archivo');
 for (const { f, ahora: r, estado: e } of fichas) {
   if (r.error) { console.log(col(e, 9) + `ERROR: ${r.error}`.padEnd(70) + f); continue; }
-  console.log(col(e, 9) + col(frac(r.precio), 11) + col(frac(r.importe), 11) + col(r.pem.veredicto, 6) +
-              col(fracMed(r.medicion), 19) + col(r.ocultos, 9) + col(r.raros, 7) + col(r.msTotal, 7) + f);
+  console.log(col(e, 9) + col(frac(r.precio), 11) + col(fracAmb(r.importe), 19) + col(r.pem.veredicto === 'explicado' ? 'ámbar' : r.pem.veredicto, 6) +
+              col(fracAmb(r.medicion), 19) + col(r.ocultos, 9) + col(r.raros, 7) + col(r.msTotal, 7) + f);
 }
 const conCambios = fichas.filter(x => x.cambios.length);
 if (conCambios.length) {
@@ -300,12 +320,13 @@ const NO = t => `<span class="i no" title="${esc(t)}">✗</span>`;
 const NA = t => `<span class="i na" title="${esc(t)}">–</span>`;
 const AMB = t => `<span class="i amb" title="${esc(t)}">⚠</span>`;
 // Para precios, capítulos y mediciones: ✓ si cuadran todos, ✗ si falla alguno.
-// Mediciones: ⚠ ámbar si no falla ninguna pero alguna solo la explica un RedParc.
-const icono = (o, que) => {
-  const expl = o?.explicada ? ` (y ${o.explicada} explicadas por un redondeo propio de la partida, RedParc)` : '';
-  if (!o || !(o.ok + o.mal + (o.explicada || 0))) return NA(`No hay ${que} que comparar`);
+// ⚠ ámbar si no falla ninguno pero alguno solo lo explica una opción de Presto
+// (`porque`): un RedParc en las mediciones, CalcIndAlz en los capítulos.
+const icono = (o, que, porque) => {
+  const n = ambar(o), expl = n ? ` (y ${n} ${porque})` : '';
+  if (!o || !(o.ok + o.mal + n)) return NA(`No hay ${que} que comparar`);
   if (o.mal) return NO(`Cuadran ${o.ok} de ${o.ok + o.mal} ${que}${expl}`);
-  if (o.explicada) return AMB(`Cuadran ${o.ok} ${que}${expl}`);
+  if (n) return AMB(`Cuadran ${o.ok} ${que}${expl}`);
   return SI(`Cuadran las ${o.ok} ${que}`);
 };
 
@@ -313,12 +334,14 @@ function celdas(r) {
   if (r.error) return `<td class="err" colspan="6">El visor no puede leerlo: ${esc(r.error)}</td>`;
   const p = r.pem;
   const pemIcono = p.veredicto === 'ok' ? SI(`Cuadra: ${num(Number(p.archivo))}`)
+    : p.veredicto === 'explicado' ? AMB(`Cuadra sin sumar el CI a las partidas sin descomposición (CalcIndAlz de Presto): ` +
+                                         `${num(Number(p.archivo))} · con CI en todas: ${num(Number(p.calculado))}`)
     : p.veredicto === 'mal' ? NO(`Archivo ${num(Number(p.archivo))} · calculado ${num(Number(p.calculado))} · ` +
                                  `diferencia ${signo(dif(Number(p.archivo), Number(p.calculado)))}`)
     : NA('El archivo no declara un PEM con el que comparar');
   return `<td>${r.raros ? NO(`${r.raros} caracteres raros: posible codificación equivocada`) : SI('Se lee sin errores')}</td>` +
-    `<td>${icono(r.precio, 'partidas')}</td><td>${icono(r.importe, 'capítulos')}</td><td>${pemIcono}</td>` +
-    `<td>${icono(r.medicion, 'mediciones')}</td>` +
+    `<td>${icono(r.precio, 'partidas')}</td><td>${icono(r.importe, 'capítulos', 'explicados por la opción CalcIndAlz de Presto')}</td><td>${pemIcono}</td>` +
+    `<td>${icono(r.medicion, 'mediciones', 'explicadas por un redondeo propio de la partida, RedParc')}</td>` +
     `<td>${r.ocultos ? NO(`${r.ocultos} conceptos cuelgan del árbol y no se pintan`) : SI('Se pintan todos')}</td>`;
 }
 
@@ -349,6 +372,9 @@ function detalle(r, cambios) {
     const a = Number(p.archivo), c = Number(p.calculado);
     s += `<p><b>PEM:</b> archivo ${num(a)} · calculado ${num(c)} · diferencia ${DIF(a, c)} (${signoPct(pct(a, c))})</p>`;
   }
+  if (p.veredicto === 'explicado')
+    s += `<p><b>PEM (ámbar):</b> archivo ${num(Number(p.archivo))} · con CI en todas las partidas ${num(Number(p.calculado))} · ` +
+         `sin CI en las partidas sin descomposición (CalcIndAlz de Presto) ${num(Number(p.sinCI))}, y cuadra</p>`;
   const d = r.detalle;
   s += tablaDet('Precios de partida que no cuadran', d.precio,
     [['Código'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r'], ['%', 'r']],
@@ -356,6 +382,9 @@ function detalle(r, cambios) {
   s += tablaDet('Capítulos cuyo importe no cuadra', d.importe,
     [['Código'], ['Dentro de'], ['Descripción'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r'], ['%', 'r']],
     x => [cod(x.cod), cod(x.padre), esc(x.resumen), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc), signoPct(pct(x.archivo, x.calc))]);
+  s += tablaDet('Capítulos explicados por la opción CalcIndAlz de Presto (en ámbar)', d.importeExpl || [],
+    [['Código'], ['Dentro de'], ['Descripción'], ['Archivo', 'r'], ['Con CI en todas', 'r'], ['Diferencia', 'r'], ['Sin CI en las sin descomposición', 'r']],
+    x => [cod(x.cod), cod(x.padre), esc(x.resumen), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc), num(x.sinCI)]);
   s += tablaDet('Mediciones que no cuadran', d.medicion,
     [['Código'], ['Dentro de'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r']],
     x => [cod(x.cod), cod(x.padre), esc(x.resumen), esc(x.unidad), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc)]);

@@ -481,7 +481,18 @@ function regM(c){
     if(comentario || [nRaw,lRaw,aRaw,hRaw].some(x=>x!=='' && parseFloat(x.replace(',','.'))!==0))
       med.lineas.push({tipoRaw,comentario,nRaw,lRaw,aRaw,hRaw});
   }
-  con.mediciones.set(codPadre||'__sin_padre__', med);
+  // POSICIÓN (campo 2): su último número es la línea que ocupa el hijo en el
+  // ~D del padre (FIEBDC-3/2024, registro ~M, pág. 21). Distingue las
+  // mediciones de una partida que sale dos veces en el mismo capítulo (Menfis 8,
+  // OBB020cdc en las líneas 1 y 8 de 2.2.1.2#). Se guarda con la clave
+  // «padre\línea» y, para los archivos sin posición, también con la de solo
+  // padre, sin que la segunda medición pise a la primera. Ver medicionDe().
+  const padre=codPadre||'__sin_padre__';
+  const m=/(\d+)[\s\\]*$/.exec(campo(c,2));   // último número: '2\2\1\2\8' → 8
+  const linea=m?parseInt(m[1],10):0;
+  med.linea=linea>0?linea:null;
+  if(med.linea) con.mediciones.set(padre+'\\'+linea, med);
+  if(!con.mediciones.has(padre)) con.mediciones.set(padre, med);
 }
 
 // ---- Normalizaciones post-lectura (mismas rarezas que trata BC3Manager) ----
@@ -525,16 +536,37 @@ function resolverAliasHash(){
       if(otro.hijos.some(h=>h.codigo===cod)){ referenciado=true; break; }
     if(vacio && !referenciado) P.conceptos.delete(cod);
   }
-  // Presto 20: las claves de ~M también vienen sin # ('001' por '001#')
+  // Presto 20: las claves de ~M también vienen sin # ('001' por '001#'), con
+  // línea ('001\3') o sin ella.
   for(const con of P.conceptos.values()){
-    for(const padre of [...con.mediciones.keys()]){
+    for(const clave of [...con.mediciones.keys()]){
+      const [padre,linea]=clave.split('\\');
       if(padre.endsWith('#') || padre==='__sin_padre__') continue;
       if(!get(padre) && get(padre+'#')){
-        con.mediciones.set(padre+'#', con.mediciones.get(padre));
-        con.mediciones.delete(padre);
+        con.mediciones.set(padre+'#'+(linea?'\\'+linea:''), con.mediciones.get(clave));
+        con.mediciones.delete(clave);
       }
     }
   }
+}
+
+// Medición de la partida `c` en `padre`, en la línea `n` (desde 1) de su ~D: la
+// de esa línea si el archivo da posición; si no, la de solo padre, salvo que
+// diga que es de otra línea; si no, la que no dice padre. Ejemplo: en Menfis 6,
+// G3030001 sale en las líneas 2 y 29 de Cap3.2.4#, y solo la 29 tiene ~M.
+function medicionDe(c,padre,n){
+  if(n){ const m=c.mediciones.get(padre+'\\'+n); if(m) return m; }
+  const m=c.mediciones.get(padre);
+  if(m && !(n && m.linea && m.linea!==n)) return m;
+  return c.mediciones.get('__sin_padre__');
+}
+// Línea del ~D de `padre` que corresponde a la partida `cod`: la `n` (desde 1)
+// si es esa partida; si no se sabe la línea, la primera en que sale.
+function lineaD(cod,padre,n){
+  const p=get(padre);
+  if(!p) return undefined;
+  const h=n && p.hijos[n-1];
+  return h && h.codigo===cod ? h : p.hijos.find(x=>x.codigo===cod);
 }
 
 function clasificarTipos(){
@@ -953,27 +985,29 @@ function comprobarMedicion(med,declaradoRaw){
   }
   return r;
 }
-function medicionCalculada(cod,padre){
+function medicionCalculada(cod,padre,n){
   const c=get(cod);
   if(!c) return 0;
-  return totalMedicion(c.mediciones.get(padre)||c.mediciones.get('__sin_padre__'));
+  return totalMedicion(medicionDe(c,padre,n));
 }
 
 // Cantidad con la que se calcula el importe: la que DECLARA el archivo para
-// (cod, padre). Es el rendimiento del ~D del padre (factor × rendimiento), que
-// según la norma debe coincidir con el total de la ~M y es lo que Presto toma al
-// importar (en los 29 presupuestos de prueba coinciden 59.247 veces de 59.248).
-// Si el padre no lo lista en su ~D, el total de la ~M. La medición recalculada
-// desde las líneas no entra en el importe: es una comprobación aparte.
-function cantidadImporte(cod,padre){
-  const p=get(padre);
-  const h=p && p.hijos.find(x=>x.codigo===cod);
+// (cod, padre), en la línea `n` del ~D del padre. Es el rendimiento de esa línea
+// (factor × rendimiento), que según la norma debe coincidir con el total de la
+// ~M y es lo que Presto toma al importar (en los 29 presupuestos de prueba
+// coinciden 59.247 veces de 59.248). Si el padre no lo lista en su ~D, el total
+// de la ~M. La medición recalculada desde las líneas no entra en el importe: es
+// una comprobación aparte. Una partida que sale dos veces en un capítulo lleva
+// en cada línea su cantidad: Menfis 8 2.2.1.2# y Metro UIB 13.1.6.2# solo
+// cuadran así.
+function cantidadImporte(cod,padre,n){
+  const h=lineaD(cod,padre,n);
   // La norma redondea a DS (total de medición) la cantidad de la partida en su
   // capítulo: 1,02 × 94,7332 = 96,6279 en el ejemplo oficial.
   if(h) return K.activo
     ? decNum(cantidadRedondeada(h,K.decCantMed)) : cantidadHijo(h);
   const c=get(cod);
-  const med=c && (c.mediciones.get(padre)||c.mediciones.get('__sin_padre__'));
+  const med=c && medicionDe(c,padre,n);
   return med && med.totalRaw!=='' ? toNum(med.totalRaw) : 0;
 }
 
@@ -1004,28 +1038,79 @@ function precioConCI(cod,enCapitulo){
 }
 
 const cacheImporte=new Map();
-function importeCalculado(cod,padre){
-  const clave=padre+'>'+cod;
+// Importe de `cod` en `padre`, en la línea `n` (desde 1) del ~D del padre. La
+// línea solo importa a una partida (su cantidad es la de esa línea); un
+// capítulo vale lo mismo en cualquier línea.
+// `sinCIAlz`: calcula como la opción CalcIndAlz de Presto, sin sumar el CI a
+// las partidas sin descomposición (ver explicaCalcIndAlz). Solo para el aviso.
+function importeCalculado(cod,padre,n,sinCIAlz){
+  const c=get(cod);
+  const esCap=!!(c && c.tipo==='capitulo' && c.hijos.length);
+  const clave=(sinCIAlz?'alz:':'')+padre+'>'+cod+(!esCap && n?'\\'+n:'');
   if(cacheImporte.has(clave)) return cacheImporte.get(clave);
   cacheImporte.set(clave,0);            // corta ciclos mientras se resuelve
-  const c=get(cod);
   let v=0;
   if(c){
-    if(c.tipo==='capitulo' && c.hijos.length){
+    if(esCap){
       // Importe de capítulo = SIEMPRE la suma de los importes de sus hijos.
       let t=0;
-      for(const h of c.hijos) t+=importeCalculado(h.codigo,cod);
+      c.hijos.forEach((h,i)=>{ t+=importeCalculado(h.codigo,cod,i+1,sinCIAlz); });
       v=redondea(t,K.activo?K.decImporte:2);
     }else{
-      // Partida: precio (con CI) × cantidad declarada.
+      // Partida: precio (con CI) × cantidad declarada en su línea.
       const enCap=!!(get(padre) && get(padre).tipo==='capitulo');
-      const q=cantidadImporte(cod,padre);
-      v=K.activo?multRed(precioConCI(cod,enCap),q,K.decImporte)
-                :redondea(precioConCI(cod,enCap)*q,2);
+      const q=cantidadImporte(cod,padre,n);
+      const precio=sinCIAlz && enCap && !c.hijos.length && c.tipo!=='capitulo'
+        ?(c.precioCalc!==null?c.precioCalc:toNum(c.precioRaw))   // sin CI
+        : precioConCI(cod,enCap);
+      v=K.activo?multRed(precio,q,K.decImporte):redondea(precio*q,2);
     }
   }
   cacheImporte.set(clave,v);
   return v;
+}
+
+// ---- CalcIndAlz de Presto ---------------------------------------------------
+// Presto tiene una opción, CalcIndAlz, para no sumar el CI a las partidas sin
+// descomposición (sin ~D propio), y el .bc3 no la guarda. Ejemplo: en Costitx
+// (Presto 8.8) el capítulo 03# lleva 800.0001 a 1.200 € × 1; el archivo
+// declara 1.200 € y, sumando el 6 % de CI, sale 1.272 €.
+// Si un importe no cuadra sumando el CI a todo, y sí cuadra exactamente
+// calculándolo con la opción, queda «explicado»: en ámbar, ni verde ni rojo.
+// La opción vale para todo el presupuesto, así que el recálculo la aplica a
+// todo lo que cuelga de él: un capítulo que contiene otro explicado hereda la
+// explicación solo si, con ella, también cuadra. Solo en archivos de Presto.
+// `calcSinCI`: función que da el importe calculado con la opción. Devuelve ese
+// importe si lo explica, o null.
+function explicaCalcIndAlz(valor,declaradoRaw,calcSinCI){
+  if(K.cadena!=='presto') return null;
+  const d=String(declaradoRaw||'').trim();
+  if(!/^[+-]?\d+(?:[.,]\d+)?$/.test(d)) return null;
+  const dec=K.activo?K.decImporte:2;
+  const cuadra=v=>redondea(toNum(d),dec).toFixed(dec)===redondea(v,dec).toFixed(dec);
+  if(cuadra(valor)) return null;
+  const sinCI=calcSinCI();
+  return cuadra(sinCI)?sinCI:null;
+}
+// Celda ámbar de un importe explicado por CalcIndAlz, con su triángulo de
+// aviso. `conAlz` dice qué número se enseña: el calculado con la opción (el
+// árbol y el PEM) o el calculado con CI en todo (el panel de detalle, que lo
+// pone junto a la suma de sus hijos). La ventanita da siempre los tres.
+function celdaCalcIndAlz(valor,sinCI,declaradoRaw,queEs,sujeto,conAlz){
+  const dec=K.activo?K.decImporte:2;
+  const decl=fmtNum(declaradoRaw), txt=fmtCalc(valor,dec), txtAlz=fmtCalc(sinCI,dec);
+  const aviso=`${sujeto} no cuadra sumando los costes indirectos a todas sus partidas. `+
+    'Presto permite no sumarlos a las partidas sin descomposición (opción CalcIndAlz), '+
+    'y el archivo .bc3 no guarda esa opción. Parece que el autor de este archivo la usó.\n\n'+
+    `Declarado en el archivo: ${decl}\n`+
+    `Calculado sin CI en las partidas sin descomposición: ${txtAlz}, cuadra\n`+
+    `Calculado con CI en todas las partidas: ${txt}, no cuadra`;
+  const t=conAlz
+    ? `${queEs}, sin sumar el CI a las partidas sin descomposición (CalcIndAlz de Presto). `+
+      `Coincide con lo que declara el archivo (${decl}). Sumándolo a todas sale ${txt}.`
+    : `${queEs}. NO coincide: el archivo declara ${decl} y sale ${txt}. `+
+      `Sin sumar el CI a las partidas sin descomposición (CalcIndAlz de Presto) sale ${txtAlz}, y cuadra.`;
+  return iconoAviso(aviso)+`<span class="calc calc-expl" title="${esc(t)}">${esc(conAlz?txtAlz:txt)}</span>`;
 }
 
 // ---- Formato de números (puntuación española, SIN tocar el valor) ---------
@@ -1093,15 +1178,19 @@ function calcDeFila(cod,padre,c){
 //   capítulo → suma de los importes de sus partidas, contra el total que
 //              declara su ~C. Aquí sí hay comparación, y es la que más
 //              descuadres destapa.
-function importeDeFila(cod,padre,c){
+function importeDeFila(cod,padre,c,n){
   const dec=K.activo?K.decImporte:2;
-  const imp=importeCalculado(cod,padre);
-  if(c.tipo==='capitulo')
-    return celdaCalc(imp,c.precioRaw,dec,'Suma de los importes de sus partidas');
+  const imp=importeCalculado(cod,padre,n);
+  if(c.tipo==='capitulo'){
+    const q='Suma de los importes de sus partidas';
+    const alz=c.hijos.length?explicaCalcIndAlz(imp,c.precioRaw,()=>importeCalculado(cod,padre,n,true)):null;
+    return alz!==null ? celdaCalcIndAlz(imp,alz,c.precioRaw,q,'Este capítulo',true)
+                      : celdaCalc(imp,c.precioRaw,dec,q);
+  }
   if(!imp) return '';
   const enCap=!!(get(padre) && get(padre).tipo==='capitulo');
   const t=`Precio con CI ${fmtCalc(precioConCI(cod,enCap),K.activo?K.decPrecioPartida:2)}`
-        + ` × cantidad declarada ${fmtNum(String(cantidadImporte(cod,padre)))}`;
+        + ` × cantidad declarada ${fmtNum(String(cantidadImporte(cod,padre,n)))}`;
   return `<span class="calc calc-solo" title="${esc(t)}">${esc(fmtCalc(imp,dec))}</span>`;
 }
 
@@ -1128,7 +1217,7 @@ async function cargarURL(url){
   mostrarApp();
 }
 
-let seleccion=null;        // {codigo, padre}
+let seleccion=null;        // {codigo, padre, linea}: linea en el ~D del padre
 const abiertos=new Set();  // capítulos desplegados
 
 function mostrarApp(){
@@ -1165,9 +1254,16 @@ function renderStats(){
   if(raiz&&raiz.hijos.length){
     const dec=K.activo?K.decImporte:2;
     let pem=0;
-    for(const h of raiz.hijos) pem+=importeCalculado(h.codigo,P.raiz);
+    raiz.hijos.forEach((h,i)=>{ pem+=importeCalculado(h.codigo,P.raiz,i+1); });
     pem=redondea(pem,dec);
-    html+=`<div class="stat"><span class="stat-label">PEM calculado</span><span class="stat-value" style="font-size:18px">${celdaCalc(pem,raiz.precioRaw,dec,'Suma de los importes de todos los capítulos')} €</span></div>`;
+    const q='Suma de los importes de todos los capítulos';
+    const alz=explicaCalcIndAlz(pem,raiz.precioRaw,()=>{
+      let s=0; raiz.hijos.forEach((h,i)=>{ s+=importeCalculado(h.codigo,P.raiz,i+1,true); });
+      return redondea(s,dec);
+    });
+    html+=`<div class="stat"><span class="stat-label">PEM calculado</span><span class="stat-value" style="font-size:18px">${alz!==null
+      ? celdaCalcIndAlz(pem,alz,raiz.precioRaw,q,'El PEM',true)
+      : celdaCalc(pem,raiz.precioRaw,dec,q)} €</span></div>`;
   }
   if(P.tieneK){
     const co=(lbl,raw)=>raw!==''?`<div class="stat" title="Declarado en el registro ~K — el visor no lo aplica"><span class="stat-label">${lbl}</span><span class="stat-value coef">${esc(fmtNum(raw))} %</span></div>`:'';
@@ -1192,16 +1288,16 @@ function renderStats(){
 // ---- Render: árbol ---------------------------------------------------------
 const claveNodo=(cod,padre)=>padre+'>'+cod;
 
-// Cantidad que declara el archivo para (cod, padre), la misma que usa el
-// importe: el rendimiento del ~D del padre; si no lo lista, el total de la ~M.
-// Ambos son datos declarados y la norma exige que coincidan.
-function cantidadDeclarada(cod,padre){
+// Cantidad que declara el archivo para (cod, padre) en la línea `n` del ~D del
+// padre, la misma que usa el importe: el rendimiento de esa línea; si no lo
+// lista, el total de la ~M. Ambos son datos declarados y la norma exige que
+// coincidan.
+function cantidadDeclarada(cod,padre,n){
   const c=get(cod);
   if(!c) return {raw:'',origen:''};
-  const p=get(padre);
-  const h=p && p.hijos.find(x=>x.codigo===cod);
+  const h=lineaD(cod,padre,n);
   if(h && h.rendRaw!=='') return {raw:h.rendRaw,origen:'~D'};
-  const med=c.mediciones.get(padre)||c.mediciones.get('__sin_padre__');
+  const med=medicionDe(c,padre,n);
   if(med && med.totalRaw!=='') return {raw:med.totalRaw,origen:'~M'};
   return {raw:'',origen:''};
 }
@@ -1209,8 +1305,8 @@ function cantidadDeclarada(cod,padre){
 // "Medición calculada": la suma de las líneas de su ~M, contra la cantidad que
 // declara el archivo (la de la columna de al lado, la que usa el importe). Solo
 // hay algo que enseñar si la partida tiene líneas de medición en este padre.
-function medDeFila(cod,padre,c,cant){
-  const med=c.mediciones.get(padre)||c.mediciones.get('__sin_padre__');
+function medDeFila(cod,padre,c,cant,n){
+  const med=medicionDe(c,padre,n);
   if(!med || !med.lineas.length) return '';
   return celdaMedicion(med, cant.raw, 'Medición recalculada desde sus líneas', true);
 }
@@ -1290,13 +1386,16 @@ function renderTree(){
   tb.innerHTML='';
   const raiz=get(P.raiz);
   if(!raiz){ tb.innerHTML='<tr><td colspan="8" style="color:var(--text-muted);padding:16px">No se encontró la estructura del presupuesto</td></tr>'; return; }
-  for(const h of raiz.hijos) filaNodo(tb,h.codigo,P.raiz,0);
+  raiz.hijos.forEach((h,i)=>filaNodo(tb,h.codigo,P.raiz,0,i+1));
 }
 
 // Todo lo que cuelga de un capítulo es una fila del árbol, sea cual sea su
 // tipo: una partida, o un elemento simple puesto directamente en el capítulo
 // (Presto 8.8 exporta así algunas partidas sin descomposición).
-function filaNodo(tbody,cod,padre,nivel){
+// `n`: la línea (desde 1) que ocupa en el ~D de su padre. Una partida puede
+// salir dos veces en el mismo capítulo, y cada fila enseña los datos de su
+// línea: cantidad, medición e importe.
+function filaNodo(tbody,cod,padre,nivel,n){
   const c=get(cod);
   if(!c) return;
   const esCap=c.tipo==='capitulo';
@@ -1309,8 +1408,9 @@ function filaNodo(tbody,cod,padre,nivel){
 
   const tr=document.createElement('tr');
   tr.className='row-'+(esCap?'cap':'part');
-  if(seleccion && seleccion.codigo===cod && seleccion.padre===padre) tr.classList.add('active');
-  const cant=cantidadDeclarada(cod,padre);
+  if(seleccion && seleccion.codigo===cod && seleccion.padre===padre && seleccion.linea===n)
+    tr.classList.add('active');
+  const cant=cantidadDeclarada(cod,padre,n);
   tr.innerHTML=
     `<td class="col-cod cod">${esc(cod)}</td>`+
     `<td class="col-resumen"><span class="tt-indent" style="width:${nivel*16}px"></span>`+
@@ -1319,30 +1419,31 @@ function filaNodo(tbody,cod,padre,nivel){
       `${esc(c.resumen)}</td>`+
     `<td class="col-ud">${esc(c.unidad)}</td>`+
     `<td class="num col-cant">${esCap?'':celdaNum(cant.raw)}</td>`+
-    `<td class="num col-med">${esCap?'':medDeFila(cod,padre,c,cant)}</td>`+
+    `<td class="num col-med">${esCap?'':medDeFila(cod,padre,c,cant,n)}</td>`+
     `<td class="num col-precio">${celdaNum(c.precioRaw)}</td>`+
     `<td class="num col-calc">${calcDeFila(cod,padre,c)}</td>`+
-    `<td class="num col-imp">${importeDeFila(cod,padre,c)}</td>`;
+    `<td class="num col-imp">${importeDeFila(cod,padre,c,n)}</td>`;
   tr.onclick=()=>{
     if(esCap && hijosVisibles.length){
       abiertos.has(clave)?abiertos.delete(clave):abiertos.add(clave);
     }
-    seleccion={codigo:cod,padre};
-    renderTree(); renderDetail(cod,padre);
+    seleccion={codigo:cod,padre,linea:n};
+    renderTree(); renderDetail(cod,padre,n);
   };
   tbody.appendChild(tr);
   if(esCap && abierto)
-    for(const h of hijosVisibles) filaNodo(tbody,h.codigo,cod,nivel+1);
+    c.hijos.forEach((h,i)=>{ if(get(h.codigo)) filaNodo(tbody,h.codigo,cod,nivel+1,i+1); });
 }
 
 // ---- Render: panel de detalle ---------------------------------------------
 const BADGE_TIPO={'1':['MO','badge-mo'],'2':['MQ','badge-mq'],'3':['MT','badge-mt'],'4':['AUX','badge-aux'],'5':['Cap','badge-cap'],'6':['PA','badge-part']};
 
-function renderDetail(cod,padre){
+// `n`: la línea (desde 1) que ocupa en el ~D de su padre (ver filaNodo).
+function renderDetail(cod,padre,n){
   const c=get(cod);
   const panel=document.getElementById('detailPanel');
   if(!c){ panel.innerHTML='<div class="detail-empty">Selecciona un concepto</div>'; return; }
-  const cant=cantidadDeclarada(cod,padre);
+  const cant=cantidadDeclarada(cod,padre,n);
 
   let h=`<div class="detail-header">
     <div class="detail-code">${esc(cod)}</div>
@@ -1360,16 +1461,22 @@ function renderDetail(cod,padre){
   // hijos. Es la comprobación que más descuadres destapa.
   if(c.tipo==='capitulo' && c.hijos.length){
     const di=K.activo?K.decImporte:2;
-    const imp=importeCalculado(cod,padre), decl=String(c.precioRaw||'').trim();
+    const imp=importeCalculado(cod,padre,n), decl=String(c.precioRaw||'').trim();
+    const q='Suma de los importes de sus hijos';
+    const alz=explicaCalcIndAlz(imp,c.precioRaw,()=>importeCalculado(cod,padre,n,true));
     h+=`<div class="detail-section"><h3>Importe <span class="hint">declarado en el ~C · calculado sumando sus hijos</span></h3>
       <div class="desglose-precio" style="margin-left:0">
         <div class="dp-row"><span class="dp-lbl">Total declarado (~C)</span><span class="dp-val">${decl!==''?esc(fmtNum(decl))+' €':'—'}</span></div>
-        <div class="dp-row"><span class="dp-lbl">Suma de sus hijos</span><span class="dp-val">${celdaCalc(imp,c.precioRaw,di,'Suma de los importes de sus hijos')} €</span></div>
+        <div class="dp-row"><span class="dp-lbl">Suma de sus hijos</span><span class="dp-val">${alz!==null
+          ? celdaCalcIndAlz(imp,alz,c.precioRaw,q,'Este capítulo',false)
+          : celdaCalc(imp,c.precioRaw,di,q)} €</span></div>
       </div>`;
     if(decl!==''){
       const cuadra=redondea(toNum(decl),di).toFixed(di)===imp.toFixed(di);
       h+=`<div class="dp-nota" style="text-align:left;padding-left:10px">${cuadra
         ? 'Cuadra con lo que declara el archivo.'
+        : alz!==null
+        ? `<span style="color:var(--amber)">Descuadre de ${esc(fmtCalc(imp-toNum(decl),di))} € respecto a lo declarado. Sin sumar el CI a las partidas sin descomposición (opción CalcIndAlz de Presto) sale ${esc(fmtCalc(alz,di))} €, y cuadra.</span>`
         : `<span style="color:var(--red)">Descuadre de ${esc(fmtCalc(imp-toNum(decl),di))} € respecto a lo declarado.</span>`}</div>`;
     }
     h+=`</div>`;
@@ -1439,14 +1546,14 @@ function renderDetail(cod,padre){
           : `<span style="color:var(--red)">El ~C declara un coste directo de ${esc(fmtNum(declara))} — la suma del desglose da ${esc(fmtCalc(cd,dcd))}.</span>`}</div>`;
       }
       // Importe en este padre: el número que suma al capítulo.
-      const qImp=cantidadImporte(cod,padre);
+      const qImp=cantidadImporte(cod,padre,n);
       if(qImp)
-        h+=`<div class="dp-nota">Importe en ${esc(padre||'este capítulo')}: ${esc(fmtCalc(total,dp))} × ${esc(fmtNum(String(qImp)))} (cantidad declarada) = <strong>${esc(fmtCalc(importeCalculado(cod,padre),K.activo?K.decImporte:2))} €</strong></div>`;
+        h+=`<div class="dp-nota">Importe en ${esc(padre||'este capítulo')}: ${esc(fmtCalc(total,dp))} × ${esc(fmtNum(String(qImp)))} (cantidad declarada) = <strong>${esc(fmtCalc(importeCalculado(cod,padre,n),K.activo?K.decImporte:2))} €</strong></div>`;
     }
   }
 
   // Mediciones (~M)
-  const med=c.mediciones.get(padre)||c.mediciones.get('__sin_padre__');
+  const med=medicionDe(c,padre,n);
   if(med){
     h+=`<div class="detail-section"><h3>Mediciones <span class="hint">registro ~M en ${esc(padre||'(sin padre)')}</span></h3>`;
     const dm=K.activo?K.decCantMed:3, dpar=K.activo?K.decParcial:3;
@@ -1485,7 +1592,7 @@ function renderDetail(cod,padre){
         <span class="dp-val">${celdaMedicion(med,med.totalRaw,'Suma de las líneas de medición')} ${esc(c.unidad)}</span></div>`;
     // La cantidad con la que se calcula el importe es la del ~D (la norma exige
     // que coincida con el total de la ~M). Si no coinciden, se dice.
-    const cd=cantidadDeclarada(cod,padre);
+    const cd=cantidadDeclarada(cod,padre,n);
     if(cd.origen==='~D' && med.totalRaw!=='' && toNum(cd.raw)!==toNum(med.totalRaw))
       h+=`<div class="dp-nota" style="color:var(--red)">El ~D del padre declara ${esc(fmtNum(cd.raw))} y la ~M ${esc(fmtNum(med.totalRaw))}: el importe usa la del ~D, como Presto.</div>`;
     h+=`<div class="dp-nota">El importe usa la cantidad declarada; la suma de las líneas es una comprobación.</div>`;
