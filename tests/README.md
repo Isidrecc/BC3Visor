@@ -14,9 +14,9 @@ respecto a la última vez se sube sin entender por qué.**
 
 ### Dónde está
 
-En `tests/presupuestos/`. Son presupuestos reales de clientes, así que la
-carpeta **no está en git** (el `.gitignore` la excluye entera) y vive solo en
-Dropbox. Nunca se sube al repo, que es público.
+En `tests/presupuestos/`. Son presupuestos reales, y la carpeta **no está en
+git** (el `.gitignore` la excluye entera): vive en Dropbox y no se sube al
+repositorio. Sí se pueden enviar a otros servidores, como el del motor.
 
 ### Cómo se nombran los archivos
 
@@ -212,8 +212,7 @@ node tests/comprobar.mjs --visor=otra.html    probar otra versión del visor sin
 ```
 
 - El informe (`_informe.html`) y la línea base (`_linea-base.json`) están dentro
-  de `tests/presupuestos/`, la carpeta privada, porque llevan importes de los
-  presupuestos de clientes.
+  de `tests/presupuestos/`, fuera de git, como los presupuestos.
 - Cuando algo empeora, el script acaba con código de salida 1. Eso permitirá, si
   algún día se quiere, que git impida subir un cambio que rompe algo.
 - Tarda unos 8 segundos con los 30 presupuestos (29 reales y el ejemplo oficial).

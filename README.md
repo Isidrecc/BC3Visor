@@ -65,7 +65,7 @@ y abre `http://127.0.0.1:8741/prescal.html?file=ruta/al/archivo.bc3`.
 Cada cambio se prueba con un banco de pruebas sobre presupuestos reales de
 varios programas (Presto, TCQ, Arquímedes, Menfis, Istram): ver
 [`tests/README.md`](tests/README.md). Los presupuestos no están en el
-repositorio, porque son de clientes.
+repositorio.
 
 ## Licencia
 

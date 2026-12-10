@@ -62,9 +62,9 @@ dependencias), publicado en GitHub Pages.
    gestor sí escribirá; cuándo y cómo se decide en el roadmap.
 4. **Un solo HTML, sin dependencias ni CDN**, mientras no se decida otra cosa
    (decisión D7 del roadmap).
-5. **Los presupuestos de clientes no salen de `tests/presupuestos/`**: ni a git
-   ni a servicios externos. Para servirlos en local, siempre con
-   `--bind 127.0.0.1`.
+5. **Los presupuestos de prueba no se suben a GitHub**: viven en
+   `tests/presupuestos/`, fuera de git. Fuera de eso no hay restricción: se pueden
+   enviar al servidor del motor o a cualquier otro servicio.
 6. **`../BC3manager` es solo lectura, y no es fuente de verdad** (leía mal el
    `~K`). La fuente de verdad es la norma (`docs/referencias/FIEBDC/`) y los
    propios archivos.
@@ -108,7 +108,7 @@ dependencias), publicado en GitHub Pages.
 | `tests/casos/` | BC3 inventados para pasar por Presto |
 | `tests/presupuestos/` | los presupuestos reales de prueba, su informe y su línea base |
 
-**Fuera de git siempre:** `tests/presupuestos/` (clientes) y
+**Fuera de git siempre:** `tests/presupuestos/` (presupuestos de prueba) y
 `docs/referencias/` (copyright y código ajeno). **Fuera de git mientras el
 repositorio sea público:** `docs/roadmap.md`, `docs/formato-bc3.md` y
 `docs/negocio/`. Mientras sea público, no se sube nada de `docs/` sin preguntar.
