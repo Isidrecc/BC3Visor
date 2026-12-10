@@ -29,9 +29,9 @@ no lleva nada personal (nombre de la licencia, rutas).
 
 ## Los casos
 
-PEM declarado: **3.355,25 €**. BC3visor (versión `2a3e112`) calcula 2.968,75 €.
+PEM declarado: **3.355,25 €**. Prescal (versión `2a3e112`) calcula 2.968,75 €.
 
-| Caso | Qué contiene | Debería salir | BC3visor hoy | Presto (v1, 26-11-2026) | Qué mirar en Presto (v2) |
+| Caso | Qué contiene | Debería salir | Prescal hoy | Presto (v1, 26-11-2026) | Qué mirar en Presto (v2) |
 |---|---|---|---|---|---|
 | 1 | Capítulo normal (control) | 200,00 | ✓ | ✓ 200,00 | — |
 | 2 | Capítulo con `#` **y con unidad** (`ud`) | 100,00 | ✓ | ✓ capítulo, conserva `ud` | Qué escribe al exportar |
@@ -85,14 +85,14 @@ Costitx y Portocolom). Falla solo `GMTGRF02`, la misma línea en Nova EBAR y en
 Andratx. Con las fórmulas evaluadas, Rafal Vell (Presto 11) cuadra sus 18
 mediciones con fórmula.
 
-## BC3visor tras los cambios del 26-11-2026
+## Prescal tras los cambios del 26-11-2026
 
 Con el importe calculado con la cantidad declarada, la medición recalculada
-aparte, capítulo = `#` y el padre de un `~D` sin `#` unido a su ficha, BC3visor
+aparte, capítulo = `#` y el padre de un `~D` sin `#` unido a su ficha, Prescal
 calcula un PEM de **3.295,25 €, el mismo que Presto 8.8** en la exportación
 limpia de este archivo.
 
-| Caso | BC3visor | Medición calculada |
+| Caso | Prescal | Medición calculada |
 |---|---|---|
 | 1 a 9 | ✓ todos los capítulos cuadran | ✓ |
 | 10 | ✓ 380,00 | ✓ 19 (9 + 6 + 4: la línea 2 hereda la fórmula, como dice la norma; Presto 8.8 daría 17) |

@@ -1,4 +1,4 @@
-# BC3visor
+# Prescal · Visor de archivos BC3
 
 ## Índice
 
@@ -19,7 +19,7 @@ después un gestor de presupuestos.
 
 ## Cómo se usa
 
-Abre `bc3visor.html` en el navegador y arrastra encima un archivo `.bc3`, o usa
+Abre `prescal.html` en el navegador y arrastra encima un archivo `.bc3`, o usa
 «Abrir BC3». No necesita instalación ni internet.
 
 ## Qué enseña
@@ -55,7 +55,7 @@ ordenador:
 python -m http.server 8741 --bind 127.0.0.1
 ```
 
-y abre `http://127.0.0.1:8741/bc3visor.html?file=ruta/al/archivo.bc3`.
+y abre `http://127.0.0.1:8741/prescal.html?file=ruta/al/archivo.bc3`.
 
 - **`--bind 127.0.0.1` es obligatorio**: sin él, la carpeta queda a la vista de
   cualquiera en la misma red.

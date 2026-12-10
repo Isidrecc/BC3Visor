@@ -12,12 +12,12 @@
 
 ## Qué es
 
-BC3visor lee presupuestos BC3 (formato FIEBDC-3) en el navegador, los recalcula
+Prescal lee presupuestos BC3 (formato FIEBDC-3) en el navegador, los recalcula
 y enseña lo que no cuadra. Es la base de un producto más grande: primero un
 visor que no falle, después un gestor de presupuestos. Dónde estamos y qué
 viene: `docs/roadmap.md`.
 
-Hoy es un único archivo, `bc3visor.html` (HTML, CSS y JavaScript sin
+Hoy es un único archivo, `prescal.html` (HTML, CSS y JavaScript sin
 dependencias), publicado en GitHub Pages.
 
 ## Reglas que no se negocian
@@ -28,7 +28,7 @@ dependencias), publicado en GitHub Pages.
    - No se cambia el cálculo de todos los archivos por uno que no cuadra: ese
      archivo sale en rojo, y es lo correcto.
    - Las excepciones por programa que hay hoy están en `docs/formato-bc3.md`
-     (capítulo 14, «Las excepciones de BC3visor»), con sus pruebas. No se añade ninguna sin
+     (capítulo 14, «Las excepciones de Prescal»), con sus pruebas. No se añade ninguna sin
      comprobarla en varios archivos y sin el OK del usuario. Hoy son seis, y
      cada una rompe esta regla a sabiendas:
      - **Presto, líneas `%`:** como cantidad sobre el precio del `%`, no como
@@ -96,8 +96,8 @@ dependencias), publicado en GitHub Pages.
 
 | | |
 |---|---|
-| `bc3visor.html` | el programa |
-| `index.html` | redirige a `bc3visor.html` (GitHub Pages sirve la raíz); conserva `?file=` |
+| `prescal.html` | el programa |
+| `index.html` | redirige a `prescal.html` (GitHub Pages sirve la raíz); conserva `?file=` |
 | `README.md` | qué es y cómo se usa, para quien llega al proyecto |
 | `docs/roadmap.md` | dónde estamos, qué falta y qué viene (producto) |
 | `docs/formato-bc3.md` | cómo funciona el BC3 y lo comprobado, para el usuario |
@@ -115,7 +115,7 @@ repositorio sea público:** `docs/roadmap.md`, `docs/formato-bc3.md` y
 
 ## Mapa del código
 
-Las funciones principales de `bc3visor.html`, y en qué capítulo de
+Las funciones principales de `prescal.html`, y en qué capítulo de
 `docs/formato-bc3.md` está explicada cada cosa:
 
 | Función | Qué hace | Capítulo de `docs/formato-bc3.md` |
@@ -129,14 +129,14 @@ Las funciones principales de `bc3visor.html`, y en qué capítulo de
 | `cantidadImporte()`, `importeCalculado()` | Cantidad declarada e importe | 9. La cantidad de una partida y 11. El importe en el capítulo |
 | `calcularPrecios()` | Coste directo de cada partida | 10. El precio de una partida |
 | `precioConCI()` | Precio con costes indirectos | 10. El precio de una partida |
-| `CADENAS`, `K.cadena`, `K.cPartida` | Las excepciones por programa | 14. Las excepciones de BC3visor |
+| `CADENAS`, `K.cadena`, `K.cPartida` | Las excepciones por programa | 14. Las excepciones de Prescal |
 
 ## Probar un cambio
 
-- Antes de subir un cambio de `bc3visor.html`: `node tests/comprobar.mjs`, con
+- Antes de subir un cambio de `prescal.html`: `node tests/comprobar.mjs`, con
   el protocolo de `tests/README.md`. Nada que salga `PEOR` se sube sin
   entender por qué y sin decírselo al usuario.
 - En el navegador: `python -m http.server 8741 --bind 127.0.0.1` y abrir
-  `http://127.0.0.1:8741/bc3visor.html?file=tests/presupuestos/<archivo>`.
+  `http://127.0.0.1:8741/prescal.html?file=tests/presupuestos/<archivo>`.
   Recargar forzando, porque el servidor guarda en caché la versión anterior.
 - Un valor declarado se comprueba contra el archivo crudo, con grep.

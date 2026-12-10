@@ -1,6 +1,6 @@
 # Protocolo de pruebas
 
-Cada cambio en `bc3visor.html` puede arreglar un presupuesto y romper otro sin
+Cada cambio en `prescal.html` puede arreglar un presupuesto y romper otro sin
 que se note. Y cada `git push` se publica en GitHub Pages en unos 30 segundos.
 Este protocolo dice cómo comprobar un cambio contra todos los presupuestos de
 prueba **antes** de subirlo, y qué hacer con lo que salga.
@@ -81,7 +81,7 @@ ni TCQ 6.2 lo exportan todavía.
 
 ## 2. Qué se mide
 
-El script `tests/comprobar.mjs` carga **el código real de `bc3visor.html`**,
+El script `tests/comprobar.mjs` carga **el código real de `prescal.html`**,
 sin copias ni reescrituras, y lo ejecuta sobre cada presupuesto. Los veredictos
 son los del propio visor: el mismo verde o rojo que vería el usuario. Lo que se
 prueba es exactamente lo que se publica.
@@ -144,7 +144,7 @@ Todo tiene que salir `igual`. Si no, la línea base está desfasada respecto al
 código: averiguar por qué **antes** de empezar, o no se sabrá qué ha cambiado el
 cambio nuevo.
 
-**2. Hacer el cambio** en `bc3visor.html`.
+**2. Hacer el cambio** en `prescal.html`.
 
 **3. Ejecutar otra vez** y leer la columna `estado`:
 

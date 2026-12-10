@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // ============================================================================
-// comprobar.mjs — banco de pruebas de BC3visor
+// comprobar.mjs — banco de pruebas de Prescal
 //
-// Ejecuta el código REAL de bc3visor.html (el mismo que corre en el navegador)
+// Ejecuta el código REAL de prescal.html (el mismo que corre en el navegador)
 // sobre cada presupuesto de tests/presupuestos/ y hace dos cosas:
 //
 //   1. INFORME: escribe tests/presupuestos/_informe.html, una tabla con un
@@ -34,7 +34,7 @@ const INFORME = join(DATOS, '_informe.html');   // ídem: lleva importes de clie
 const args = process.argv.slice(2);
 const GUARDAR = args.includes('--guardar');
 const otroVisor = args.find(a => a.startsWith('--visor='));
-const VISOR = otroVisor ? otroVisor.slice('--visor='.length) : join(RAIZ, 'bc3visor.html');
+const VISOR = otroVisor ? otroVisor.slice('--visor='.length) : join(RAIZ, 'prescal.html');
 const filtros = args.filter(a => !a.startsWith('--')).map(a => a.toLowerCase());
 const MAX_FILAS = 100;   // por tabla del detalle; el resto se cuenta pero no se lista
 
@@ -44,7 +44,7 @@ if (!existsSync(DATOS)) { console.error(`No existe ${DATOS}`); process.exit(2); 
 const html = readFileSync(VISOR, 'utf8');
 const bloque = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!bloque) { console.error('No encuentro el <script> de ' + VISOR); process.exit(2); }
-const CODIGO = new vm.Script(bloque[1], { filename: 'bc3visor.html' });
+const CODIGO = new vm.Script(bloque[1], { filename: 'prescal.html' });
 
 // Lo mínimo del navegador para que el script arranque. Nada de esto interviene
 // en el cálculo: solo evita que fallen las líneas que tocan la página.
@@ -251,8 +251,8 @@ function estado(cambios, antes, ahora) {
 function commitActual() {
   try {
     const h = execSync('git rev-parse --short HEAD', { cwd: RAIZ }).toString().trim();
-    const sucio = execSync('git status --porcelain -- bc3visor.html', { cwd: RAIZ }).toString().trim();
-    return h + (sucio ? ' + cambios sin commitear en bc3visor.html' : '');
+    const sucio = execSync('git status --porcelain -- prescal.html', { cwd: RAIZ }).toString().trim();
+    return h + (sucio ? ' + cambios sin commitear en prescal.html' : '');
   } catch { return '?'; }
 }
 
@@ -285,7 +285,7 @@ const frac = o => (o ? `${o.ok}/${o.ok + o.mal}` : '-');
 const ambar = o => o?.explicada || o?.explicado || 0;
 const fracAmb = o => frac(o) + (ambar(o) ? ` +${ambar(o)} ámbar` : '');
 const col = (s, n) => String(s ?? '').padEnd(n);
-console.log(`\nBC3visor · banco de pruebas · ${archivos.length} presupuestos · código: ${codigo}`);
+console.log(`\nPrescal · banco de pruebas · ${archivos.length} presupuestos · código: ${codigo}`);
 console.log(base ? `Comparado con la línea base del ${base.fecha} (código ${base.commit})`
                  : 'Todavía no hay línea base: revisa el informe y guárdala con --guardar.');
 console.log('\n' + col('estado', 9) + col('precios', 11) + col('capítulos', 19) + col('PEM', 6) +
@@ -417,7 +417,7 @@ fichas.forEach(({ f, ahora: r, cambios, estado: e }, i) => {
 
 const pagina = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pruebas BC3visor</title>
+<title>Pruebas Prescal</title>
 <style>
 :root{--bg:#fff;--fg:#1f2328;--dim:#6e7781;--linea:#e6e8eb;--hover:#f6f8fa;--det:#fafbfc;
   --si:#1a7f37;--no:#cf222e;--na:#b6bcc3;--amb:#9a6700}
@@ -467,7 +467,7 @@ ul.cambios{margin:4px 0;padding-left:18px} .mejor{color:var(--si)} .peor{color:v
   .i{font-size:16px} .b{padding:1px 5px;font-size:10px}
 }
 </style></head><body><main>
-<h1>Pruebas de BC3visor</h1>
+<h1>Pruebas de Prescal</h1>
 <div class="meta">${esc(new Date().toLocaleString('es-ES'))} · código ${esc(codigo)} ·
 ${base ? `comparado con la línea base del ${esc(base.fecha)}` : 'sin línea base'}</div>
 <div class="cifras">

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BC3visor</title>
+<title>Prescal · Visor de archivos BC3</title>
 <style>
 :root,html[data-theme=dark]{--bg:#0f1117;--bg-card:#1a1d27;--bg-hover:#222635;--bg-active:#2a2f3f;--border:#2e3346;--border-light:#383d52;--text:#e4e6ed;--text-dim:#8b90a5;--text-muted:#5c6178;--accent:#4f8ff7;--accent-soft:rgba(79,143,247,.12);--accent-hover:#6ba1f9;--green:#3ecf8e;--green-soft:rgba(62,207,142,.12);--amber:#f0b429;--amber-soft:rgba(240,180,41,.14);--red:#ef6b6b;--red-soft:rgba(239,107,107,.14);--radius:8px;--radius-lg:12px;--shadow:0 2px 12px rgba(0,0,0,.3)}
 html[data-theme=light]{--bg:#f5f6f8;--bg-card:#ffffff;--bg-hover:#eef0f4;--bg-active:#e4e7ee;--border:#d8dbe3;--border-light:#c8ccd6;--text:#1a1d27;--text-dim:#555a6e;--text-muted:#888da1;--accent:#2b6fd0;--accent-soft:rgba(43,111,208,.1);--accent-hover:#3b7fe0;--green:#1a9960;--green-soft:rgba(26,153,96,.1);--amber:#c8900a;--amber-soft:rgba(200,144,10,.12);--red:#d04040;--red-soft:rgba(208,64,64,.1);--shadow:0 2px 8px rgba(0,0,0,.08)}
@@ -9,7 +9,7 @@ body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:var(--
 button{cursor:pointer;font-family:inherit}
 .mono{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
 .header{background:var(--bg-card);border-bottom:1px solid var(--border);padding:0 32px;height:56px;display:flex;align-items:center;gap:16px;position:sticky;top:0;z-index:100}
-.header .logo{font-size:15px;font-weight:700;letter-spacing:-.5px;color:var(--accent)}.header .logo span{color:var(--text-dim);font-weight:400}
+.header .logo{font-size:15px;font-weight:700;letter-spacing:-.5px;color:var(--accent);white-space:nowrap}.header .logo span{color:var(--text-dim);font-weight:400}
 .header .sep{width:1px;height:24px;background:var(--border)}
 .header .rotulo{font-size:11px;color:var(--text-muted);font-style:italic}
 .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius);border:1px solid var(--border);background:var(--bg-card);color:var(--text-dim);font-size:13px;font-weight:500;transition:all .15s}
@@ -94,10 +94,10 @@ button{cursor:pointer;font-family:inherit}
 .dp-nota{font-size:11px;color:var(--text-muted);text-align:right;margin-top:4px;padding-right:10px;font-style:italic}
 .medicion-total{display:flex;justify-content:space-between;gap:24px;margin-top:8px;padding:6px 10px;border-top:2px solid var(--border);font-size:13px;font-weight:600;width:max-content;min-width:240px;margin-left:auto}
 .medicion-total .dp-val{color:var(--accent);font-weight:700}
-@media(max-width:768px){.main{flex-direction:column}.tree-panel{width:100%;min-width:0;height:50vh;border-right:none;border-bottom:1px solid var(--border)}.header{padding:0 16px}.detail-panel{padding:16px}}
+@media(max-width:768px){.header .logo span{display:none}.main{flex-direction:column}.tree-panel{width:100%;min-width:0;height:50vh;border-right:none;border-bottom:1px solid var(--border)}.header{padding:0 16px}.detail-panel{padding:16px}}
 </style></head><body>
 <header class="header">
-  <div class="logo">BC3<span>visor</span></div><div class="sep"></div>
+  <div class="logo">Prescal<span> · Visor de archivos BC3</span></div><div class="sep"></div>
   <span id="fileName" style="font-size:12px;color:var(--text-muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
   <span class="rotulo">nunca escribe · lo declarado y lo calculado, separados</span>
   <div class="header-right">
@@ -139,7 +139,7 @@ button{cursor:pointer;font-family:inherit}
 <script>
 'use strict';
 /* ============================================================================
-   BC3visor — visor de presupuestos BC3 (FIEBDC-3). Nunca escribe en el archivo.
+   Prescal · Visor de archivos BC3 (FIEBDC-3). Nunca escribe en el archivo.
 
    REGLA: cada número es DECLARADO o CALCULADO, y se distinguen siempre.
    - Declarado: cadena tal cual viene del archivo (campos *Raw). La única
@@ -1608,11 +1608,11 @@ function toggleTheme(){
   const nuevo=html.dataset.theme==='dark'?'light':'dark';
   html.dataset.theme=nuevo;
   document.getElementById('themeBtn').textContent=nuevo==='dark'?'🌙':'☀️';
-  try{ localStorage.setItem('bc3visor-theme',nuevo); }catch(e){}
+  try{ localStorage.setItem('prescal-theme',nuevo); }catch(e){}
 }
 (function(){
   let t='dark';
-  try{ t=localStorage.getItem('bc3visor-theme')||'dark'; }catch(e){}
+  try{ t=localStorage.getItem('prescal-theme')||'dark'; }catch(e){}
   document.documentElement.dataset.theme=t;
   document.getElementById('themeBtn').textContent=t==='dark'?'🌙':'☀️';
   const q=new URLSearchParams(location.search).get('file');

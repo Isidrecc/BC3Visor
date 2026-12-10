@@ -27,7 +27,7 @@ docs/imagenes/
 docs/negocio/
 docs/roadmap.md
 
-# Despliegue: copia generada de bc3visor.html y caché de Firebase
+# Despliegue: copia generada de prescal.html y caché de Firebase
 dist/
 .firebase/
 
