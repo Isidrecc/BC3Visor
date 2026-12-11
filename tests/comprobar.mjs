@@ -88,11 +88,12 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
     if (n) { raros += n; if (ejemplosRaros.length < 10) ejemplosRaros.push({ cod: c.codigo, resumen: c.resumen }); }
   }
 
-  // calc-expl: ámbar, explicado por una opción de Presto que el .bc3 no guarda.
+  // calc-expl: ámbar, explicado por algo que el .bc3 no guarda: una opción de
+  // Presto (RedParc, CalcIndAlz) o un precio declarado sin sus líneas % (TCQ 6).
   const veredicto = h => { const m = /calc-(ok|mal|solo|expl)/.exec(h || ''); return m ? (m[1] === 'expl' ? 'explicado' : m[1]) : 'vacio'; };
-  const precio = { ok: 0, mal: 0, solo: 0, vacio: 0 };
+  const precio = { ok: 0, mal: 0, solo: 0, vacio: 0, explicado: 0 };
   const importe = { ok: 0, mal: 0, solo: 0, vacio: 0, explicado: 0 };
-  const det = { precio: [], importe: [], importeExpl: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
+  const det = { precio: [], precioExpl: [], importe: [], importeExpl: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
   let filas = 0, ocultos = 0, partidasSinDesc = 0;
   const vistos = new Set(), vistas = new Set();
 
@@ -116,6 +117,9 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
       if (v === 'mal') det.precio.push({ cod, resumen: c.resumen, unidad: c.unidad,
                                          archivo: toNum(c.precioRaw),
                                          calc: K.cPartida === 'conCI' ? precioConCI(cod, true) : c.precioCalc });
+      // Explicado porque el ~C es el precio sin las líneas % (explicaSinPct): en ámbar.
+      if (v === 'explicado') { const pc = precioContrastable(cod, c);
+        det.precioExpl.push({ cod, resumen: c.resumen, unidad: c.unidad, archivo: toNum(c.precioRaw), calc: pc.valor, sinPct: pc.sinPct }); }
       return;
     }
     const v = veredicto(importeDeFila(cod, padre, c, n)); importe[v]++;
@@ -203,6 +207,7 @@ function evaluar(archivo) {
 const METRICAS = [
   ['partidas cuyo precio cuadra', r => r.precio?.ok, 'cuadran'],
   ['partidas cuyo precio NO cuadra', r => r.precio?.mal, -1],
+  ['partidas explicadas sin sus líneas % (ámbar)', r => r.precio?.explicado ?? 0, 0],
   ['capítulos cuyo importe cuadra', r => r.importe?.ok, 'cuadran'],
   ['capítulos cuyo importe NO cuadra', r => r.importe?.mal, -1],
   ['capítulos explicados por CalcIndAlz (ámbar)', r => r.importe?.explicado ?? 0, 0],
@@ -281,18 +286,18 @@ const resumenEstados = `${cuenta('igual')} iguales · ${cuenta('MEJORA')} mejora
 // ---- Pantalla: resumen corto ---------------------------------------------------
 const frac = o => (o ? `${o.ok}/${o.ok + o.mal}` : '-');
 // Cuadran / comparados, y aparte los explicados en ámbar: mediciones por un
-// RedParc, capítulos por CalcIndAlz.
+// RedParc, capítulos por CalcIndAlz, precios declarados sin sus líneas %.
 const ambar = o => o?.explicada || o?.explicado || 0;
 const fracAmb = o => frac(o) + (ambar(o) ? ` +${ambar(o)} ámbar` : '');
 const col = (s, n) => String(s ?? '').padEnd(n);
 console.log(`\nPrescal · banco de pruebas · ${archivos.length} presupuestos · código: ${codigo}`);
 console.log(base ? `Comparado con la línea base del ${base.fecha} (código ${base.commit})`
                  : 'Todavía no hay línea base: revisa el informe y guárdala con --guardar.');
-console.log('\n' + col('estado', 9) + col('precios', 11) + col('capítulos', 19) + col('PEM', 6) +
+console.log('\n' + col('estado', 9) + col('precios', 19) + col('capítulos', 19) + col('PEM', 6) +
             col('medición', 19) + col('ocultos', 9) + col('raros', 7) + col('ms', 7) + 'archivo');
 for (const { f, ahora: r, estado: e } of fichas) {
   if (r.error) { console.log(col(e, 9) + `ERROR: ${r.error}`.padEnd(70) + f); continue; }
-  console.log(col(e, 9) + col(frac(r.precio), 11) + col(fracAmb(r.importe), 19) + col(r.pem.veredicto === 'explicado' ? 'ámbar' : r.pem.veredicto, 6) +
+  console.log(col(e, 9) + col(fracAmb(r.precio), 19) + col(fracAmb(r.importe), 19) + col(r.pem.veredicto === 'explicado' ? 'ámbar' : r.pem.veredicto, 6) +
               col(fracAmb(r.medicion), 19) + col(r.ocultos, 9) + col(r.raros, 7) + col(r.msTotal, 7) + f);
 }
 const conCambios = fichas.filter(x => x.cambios.length);
@@ -320,8 +325,9 @@ const NO = t => `<span class="i no" title="${esc(t)}">✗</span>`;
 const NA = t => `<span class="i na" title="${esc(t)}">–</span>`;
 const AMB = t => `<span class="i amb" title="${esc(t)}">⚠</span>`;
 // Para precios, capítulos y mediciones: ✓ si cuadran todos, ✗ si falla alguno.
-// ⚠ ámbar si no falla ninguno pero alguno solo lo explica una opción de Presto
-// (`porque`): un RedParc en las mediciones, CalcIndAlz en los capítulos.
+// ⚠ ámbar si no falla ninguno pero alguno solo lo explica algo que el .bc3 no
+// guarda (`porque`): un RedParc en las mediciones, CalcIndAlz en los capítulos,
+// un precio declarado sin sus líneas % en las partidas.
 const icono = (o, que, porque) => {
   const n = ambar(o), expl = n ? ` (y ${n} ${porque})` : '';
   if (!o || !(o.ok + o.mal + n)) return NA(`No hay ${que} que comparar`);
@@ -340,7 +346,7 @@ function celdas(r) {
                                  `diferencia ${signo(dif(Number(p.archivo), Number(p.calculado)))}`)
     : NA('El archivo no declara un PEM con el que comparar');
   return `<td>${r.raros ? NO(`${r.raros} caracteres raros: posible codificación equivocada`) : SI('Se lee sin errores')}</td>` +
-    `<td>${icono(r.precio, 'partidas')}</td><td>${icono(r.importe, 'capítulos', 'explicados por la opción CalcIndAlz de Presto')}</td><td>${pemIcono}</td>` +
+    `<td>${icono(r.precio, 'partidas', 'explicadas porque el archivo declara el precio sin sus líneas de porcentaje')}</td><td>${icono(r.importe, 'capítulos', 'explicados por la opción CalcIndAlz de Presto')}</td><td>${pemIcono}</td>` +
     `<td>${icono(r.medicion, 'mediciones', 'explicadas por un redondeo propio de la partida, RedParc')}</td>` +
     `<td>${r.ocultos ? NO(`${r.ocultos} conceptos cuelgan del árbol y no se pintan`) : SI('Se pintan todos')}</td>`;
 }
@@ -379,6 +385,9 @@ function detalle(r, cambios) {
   s += tablaDet('Precios de partida que no cuadran', d.precio,
     [['Código'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r'], ['%', 'r']],
     x => [cod(x.cod), esc(x.resumen), esc(x.unidad), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc), signoPct(pct(x.archivo, x.calc))]);
+  s += tablaDet('Precios de partida explicados sin las líneas de porcentaje (en ámbar)', d.precioExpl || [],
+    [['Código'], ['Descripción'], ['Ud'], ['Archivo', 'r'], ['Con las líneas %', 'r'], ['Diferencia', 'r'], ['Sin las líneas %', 'r']],
+    x => [cod(x.cod), esc(x.resumen), esc(x.unidad), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc), num(x.sinPct)]);
   s += tablaDet('Capítulos cuyo importe no cuadra', d.importe,
     [['Código'], ['Dentro de'], ['Descripción'], ['Archivo', 'r'], ['Calculado', 'r'], ['Diferencia', 'r'], ['%', 'r']],
     x => [cod(x.cod), cod(x.padre), esc(x.resumen), num(x.archivo), num(x.calc), DIF(x.archivo, x.calc), signoPct(pct(x.archivo, x.calc))]);

@@ -198,7 +198,8 @@ function nuevoConcepto(codigo){
     tipoF:'', texto:'', hijos:[],          // hijos: [{codigo, factorRaw, rendRaw}]
     mediciones:new Map(),                  // codPadre → {totalRaw, lineas:[...]}
     tipo:'',                               // 'capitulo' | 'partida' | 'unitario'
-    precioCalc:null};                      // coste directo calculado (sin CI)
+    precioCalc:null,                       // coste directo calculado (sin CI)
+    cdSinPct:null};                        // el mismo, sin sus líneas % (null si no tiene)
 }
 
 const P = {   // estado del presupuesto cargado
@@ -801,7 +802,8 @@ function calcularPrecios(){
     // El acumulado va en decimal exacto de principio a fin: ver decAdd().
     // Las líneas se guardan una a una porque un porcentaje con máscara no suma
     // el acumulado entero, solo las líneas que casan con su prefijo.
-    let total=DEC_CERO;
+    // sinPct: la misma suma sin las líneas %, solo para el aviso de explicaSinPct().
+    let total=DEC_CERO, sinPct=DEC_CERO, hayPct=false;
     const lineas=[];
     for(const h of c.hijos){
       const hc=get(h.codigo);
@@ -837,11 +839,12 @@ function calcularPrecios(){
       if(K.activo) sub=decRound(sub,K.decSubtotal);
       lineas.push({codigo:h.codigo, sub});
       total=decAdd(total,sub);
+      if(hc && esPorcentaje(hc)) hayPct=true; else sinPct=decAdd(sinPct,sub);
     }
     enProceso.delete(cod);
-    const p=decNum(decRound(total, K.activo
-      ? (c.tipo==='capitulo'?K.decPrecioCapitulo:decCD())
-      : 4));
+    const decTotal=K.activo ? (c.tipo==='capitulo'?K.decPrecioCapitulo:decCD()) : 4;
+    const p=decNum(decRound(total,decTotal));
+    c.cdSinPct=hayPct?decNum(decRound(sinPct,decTotal)):null;
     memo.set(cod,p); c.precioCalc=p;
     return p;
   }
@@ -1025,6 +1028,10 @@ function precioConCI(cod,enCapitulo){
   if(!c) return 0;
   const cd=c.precioCalc!==null?c.precioCalc:toNum(c.precioRaw);
   if(!(c.tipo==='partida' || enCapitulo)) return cd;
+  return sumarCI(cd);
+}
+// Coste directo + CI, redondeado como el precio de una partida.
+function sumarCI(cd){
   if(!K.activo) return K.ciPct?redondea(cd*(1+K.ciPct),2):cd;
   // La norma, igual para todos los programas. Con campo 3, el CI se redondea con
   // DI y el precio con DUO (ejemplo oficial: 98,3980 + 4,4279 = 102,8259 →
@@ -1164,11 +1171,63 @@ function calcDeFila(cod,padre,c){
   if(c.tipo==='capitulo') return '';
   if(!c.hijos.length)     // un recurso que cuelga de un capítulo: su precio es dato, a DES
     return celdaCalc(c.precioCalc, c.precioRaw, K.activo?K.decNatural:2, 'Precio de un recurso');
-  if(K.cPartida==='conCI' && c.tipo==='partida')
-    return celdaCalc(precioConCI(cod,true), c.precioRaw, K.activo?K.decPrecioPartida:2,
-      `Precio con CI: ${P.programa} declara así el precio de una partida`);
-  return celdaCalc(c.precioCalc, c.precioRaw,
-    K.activo?decCD():2, 'Coste directo: suma de su descomposición');
+  const pc=precioContrastable(cod,c);
+  const queEs=pc.conCI
+    ? `Precio con CI: ${P.programa} declara así el precio de una partida`
+    : 'Coste directo: suma de su descomposición';
+  const sinPct=explicaSinPct(cod,c);
+  if(sinPct!==null) return celdaSinPct(pc.valor,sinPct,c.precioRaw,pc.dec,queEs);
+  return celdaCalc(pc.valor, c.precioRaw, pc.dec, queEs);
+}
+
+// Lo que se contrasta con el ~C de una partida: su coste directo, o su precio
+// con CI en los programas que lo declaran así (K.cPartida, TCQ 5). `sinPct` es
+// ese mismo número calculado sin las líneas % de la descomposición (null si no
+// tiene ninguna).
+function precioContrastable(cod,c){
+  const conCI=K.cPartida==='conCI' && c.tipo==='partida';
+  return {
+    conCI,
+    valor:  conCI?precioConCI(cod,true):c.precioCalc,
+    sinPct: c.cdSinPct===null?null:(conCI?sumarCI(c.cdSinPct):c.cdSinPct),
+    dec:    K.activo?(conCI?K.decPrecioPartida:decCD()):2,
+  };
+}
+// Precio de una partida que no cuadra con lo que declara su ~C, pero sí con su
+// descomposición sin las líneas % (medios auxiliares). Así escribe TCQ 6 el
+// precio, aunque sus capítulos sí suman esas líneas (docs/formato-bc3.md,
+// apartado 10.6). No mira el programa ni el código del %: solo se prueba cuando
+// el precio no cuadra, y se quitan todas las líneas %. Devuelve el precio sin
+// las líneas % si lo explica, o null.
+function explicaSinPct(cod,c){
+  if(c.tipo!=='partida') return null;
+  const pc=precioContrastable(cod,c);
+  if(pc.sinPct===null || pc.valor===null) return null;
+  const d=String(c.precioRaw||'').trim();
+  if(!/^[+-]?\d+(?:[.,]\d+)?$/.test(d)) return null;
+  const decl=redondea(toNum(d),pc.dec).toFixed(pc.dec);
+  if(decl===pc.valor.toFixed(pc.dec)) return null;
+  return decl===pc.sinPct.toFixed(pc.dec)?pc.sinPct:null;
+}
+// Texto de la ventanita del aviso de explicaSinPct().
+function avisoSinPct(declaradoRaw,txtSin,txt){
+  return 'El precio que declara el archivo no incluye las líneas de porcentaje '+
+    '(medios auxiliares) de su descomposición, aunque los capítulos sí las suman. '+
+    'Parece que el programa que generó este archivo escribe así el precio de las partidas. '+
+    'Antes de continuar contacta con el autor del archivo y revisa que los importes '+
+    'calculados son correctos.\n\n'+
+    `Declarado en el archivo: ${fmtNum(declaradoRaw)}\n`+
+    `Calculado sin las líneas de porcentaje: ${txtSin}, cuadra\n`+
+    `Calculado con las líneas de porcentaje: ${txt}, no cuadra`;
+}
+// Celda ámbar de un precio explicado por explicaSinPct(), con su triángulo. Enseña
+// el mismo número que si no cuadrara: el calculado con las líneas %.
+function celdaSinPct(valor,sinPct,declaradoRaw,dec,queEs){
+  const txt=fmtCalc(valor,dec), txtSin=fmtCalc(sinPct,dec);
+  const t=`${queEs}. NO coincide: el archivo declara ${fmtNum(declaradoRaw)} y sale ${txt}. `+
+    `Sin las líneas de porcentaje (medios auxiliares) sale ${txtSin}, y cuadra.`;
+  return iconoAviso(avisoSinPct(declaradoRaw,txtSin,txt))+
+    `<span class="calc calc-expl" title="${esc(t)}">${esc(txt)}</span>`;
 }
 
 // "Importe calculado (con CI)":
@@ -1532,17 +1591,28 @@ function renderDetail(cod,padre,n){
       h+=fila('TOTAL PARTIDA',esc(fmtCalc(total,dp))+' €',' dp-total');
       h+=`</div>`;
       // Contraste con lo que declara el ~C: el CD, salvo en TCQ 5 (precio con CI).
+      // Si cuadra sin las líneas % (explicaSinPct), la nota sale en ámbar con su aviso.
       const declara=String(c.precioRaw||'').trim();
+      const sinPct=explicaSinPct(cod,c);
+      const notaSinPct=(v,dec)=>{
+        const txt=fmtCalc(v,dec), txtSin=fmtCalc(sinPct,dec);
+        return `${iconoAviso(avisoSinPct(declara,txtSin,txt))}<span style="color:var(--amber)">`+
+          ` Sin las líneas de porcentaje (medios auxiliares) da ${esc(txtSin)}, y cuadra.</span>`;
+      };
       if(declara!=='' && K.cPartida==='conCI'){
         const cuadra=redondea(toNum(declara),dp).toFixed(dp)===total.toFixed(dp);
         h+=`<div class="dp-nota">${cuadra
           ? `El total cuadra con el precio que declara el ~C (${esc(fmtNum(declara))}). ${esc(P.programa)} declara el precio con CI, no el coste directo.`
+          : sinPct!==null
+          ? `<span style="color:var(--amber)">El ~C declara ${esc(fmtNum(declara))} — el total con CI da ${esc(fmtCalc(total,dp))}. ${esc(P.programa)} declara el precio con CI, no el coste directo.</span><br>${notaSinPct(total,dp)}`
           : `<span style="color:var(--red)">El ~C declara ${esc(fmtNum(declara))} — el total con CI da ${esc(fmtCalc(total,dp))}. ${esc(P.programa)} declara el precio con CI, no el coste directo.</span>`}</div>`;
       }else if(declara!==''){
         const dcd=K.activo?decCD():2;
         const cuadra=redondea(toNum(declara),dcd).toFixed(dcd)===redondea(cd,dcd).toFixed(dcd);
         h+=`<div class="dp-nota">${cuadra
           ? `La suma cuadra con el coste directo que declara el ~C (${esc(fmtNum(declara))}).`
+          : sinPct!==null
+          ? `<span style="color:var(--amber)">El ~C declara un coste directo de ${esc(fmtNum(declara))} — la suma del desglose da ${esc(fmtCalc(cd,dcd))}.</span><br>${notaSinPct(cd,dcd)}`
           : `<span style="color:var(--red)">El ~C declara un coste directo de ${esc(fmtNum(declara))} — la suma del desglose da ${esc(fmtCalc(cd,dcd))}.</span>`}</div>`;
       }
       // Importe en este padre: el número que suma al capítulo.
