@@ -1,7 +1,7 @@
 # Protocolo de pruebas
 
-Cada cambio en `prescal.html` puede arreglar un presupuesto y romper otro sin
-que se note. Y cada `git push` se publica en GitHub Pages en unos 30 segundos.
+Cada cambio en el motor (`motor.js`, lee y calcula) puede arreglar un
+presupuesto y romper otro sin que se note. Y cada `git push` se publica en GitHub Pages en unos 30 segundos.
 Este protocolo dice cómo comprobar un cambio contra todos los presupuestos de
 prueba **antes** de subirlo, y qué hacer con lo que salga.
 
@@ -81,10 +81,14 @@ ni TCQ 6.2 lo exportan todavía.
 
 ## 2. Qué se mide
 
-El script `tests/comprobar.mjs` carga **el código real de `prescal.html`**,
-sin copias ni reescrituras, y lo ejecuta sobre cada presupuesto. Los veredictos
-son los del propio visor: el mismo verde o rojo que vería el usuario. Lo que se
-prueba es exactamente lo que se publica.
+El script `tests/comprobar.mjs` carga **el motor real, `motor.js`**, sin
+copias ni reescrituras, y lo ejecuta sobre cada presupuesto con su única puerta,
+`Motor.calcular()`. Los veredictos son los del propio motor: el mismo verde,
+rojo o ámbar que pinta la pantalla. Lo que se prueba es exactamente lo que se
+publica.
+
+La pantalla (`prescal.html`) no calcula nada, y el banco no la prueba: un cambio
+en ella se mira en el navegador.
 
 ### Las dos preguntas que contesta
 
@@ -152,7 +156,7 @@ Todo tiene que salir `igual`. Si no, la línea base está desfasada respecto al
 código: averiguar por qué **antes** de empezar, o no se sabrá qué ha cambiado el
 cambio nuevo.
 
-**2. Hacer el cambio** en `prescal.html`.
+**2. Hacer el cambio** en `motor.js`.
 
 **3. Ejecutar otra vez** y leer la columna `estado`:
 
@@ -216,7 +220,7 @@ del visor publicado ni lo modifica.
 node tests/comprobar.mjs                      todos los presupuestos: informe y comparación
 node tests/comprobar.mjs Costitx TCQ          solo los archivos cuyo nombre contenga esos textos
 node tests/comprobar.mjs --guardar            además, guardar el resultado como nueva línea base
-node tests/comprobar.mjs --visor=otra.html    probar otra versión del visor sin tocar la buena
+node tests/comprobar.mjs --motor=otro.js      probar otra versión del motor sin tocar la buena
 ```
 
 - El informe (`_informe.html`) y la línea base (`_linea-base.json`) están dentro

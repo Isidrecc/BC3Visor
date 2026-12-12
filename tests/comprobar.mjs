@@ -2,8 +2,8 @@
 // ============================================================================
 // comprobar.mjs — banco de pruebas de Prescal
 //
-// Ejecuta el código REAL de prescal.html (el mismo que corre en el navegador)
-// sobre cada presupuesto de tests/presupuestos/ y hace dos cosas:
+// Ejecuta el motor REAL, motor.js (el mismo que usa la pantalla en el
+// navegador), sobre cada presupuesto de tests/presupuestos/ y hace dos cosas:
 //
 //   1. INFORME: escribe tests/presupuestos/_informe.html, una tabla con un
 //      ✓ verde o una ✗ roja por presupuesto y columna. Clic en una fila para
@@ -16,7 +16,7 @@
 //   node tests/comprobar.mjs                    todo
 //   node tests/comprobar.mjs Costitx TCQ        solo los archivos cuyo nombre contenga esos textos
 //   node tests/comprobar.mjs --guardar          guardar el resultado actual como línea base
-//   node tests/comprobar.mjs --visor=otra.html  probar otra versión del visor sin tocar la buena
+//   node tests/comprobar.mjs --motor=otro.js    probar otra versión del motor sin tocar la buena
 //
 // El procedimiento completo está en tests/README.md.
 // ============================================================================
@@ -33,48 +33,35 @@ const INFORME = join(DATOS, '_informe.html');   // ídem: lleva importes de clie
 
 const args = process.argv.slice(2);
 const GUARDAR = args.includes('--guardar');
-const otroVisor = args.find(a => a.startsWith('--visor='));
-const VISOR = otroVisor ? otroVisor.slice('--visor='.length) : join(RAIZ, 'prescal.html');
+const otroMotor = args.find(a => a.startsWith('--motor='));
+const MOTOR = otroMotor ? otroMotor.slice('--motor='.length) : join(RAIZ, 'motor.js');
+if (args.some(a => a.startsWith('--visor='))) {
+  console.error('--visor= ya no existe: el cálculo está en motor.js. Usa --motor=otro.js.'); process.exit(2);
+}
 const filtros = args.filter(a => !a.startsWith('--')).map(a => a.toLowerCase());
 const MAX_FILAS = 100;   // por tabla del detalle; el resto se cuenta pero no se lista
 
 if (!existsSync(DATOS)) { console.error(`No existe ${DATOS}`); process.exit(2); }
 
-// ---- El código del visor ---------------------------------------------------
-const html = readFileSync(VISOR, 'utf8');
-const bloque = html.match(/<script>([\s\S]*?)<\/script>/);
-if (!bloque) { console.error('No encuentro el <script> de ' + VISOR); process.exit(2); }
-const CODIGO = new vm.Script(bloque[1], { filename: 'prescal.html' });
+// ---- El motor ----------------------------------------------------------------
+if (!existsSync(MOTOR)) { console.error('No existe ' + MOTOR); process.exit(2); }
+const CODIGO = new vm.Script(readFileSync(MOTOR, 'utf8'), { filename: 'motor.js' });
 
-// Lo mínimo del navegador para que el script arranque. Nada de esto interviene
-// en el cálculo: solo evita que fallen las líneas que tocan la página.
-function navegadorFalso() {
-  const elemento = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {} },
-    textContent: '', innerHTML: '', appendChild() {}, onclick: null });
-  return {
-    TextDecoder, URLSearchParams, console,
-    location: { search: '' },
-    localStorage: { getItem: () => null, setItem() {} },
-    alert: m => { throw new Error('alert: ' + m); },
-    fetch: () => { throw new Error('fetch no disponible en las pruebas'); },
-    document: { documentElement: { dataset: {} }, getElementById: elemento, createElement: elemento,
-                addEventListener() {} },
-  };
-}
+// El motor no toca la página: le basta JavaScript y TextDecoder. Si un día
+// tocara algo del navegador, aquí fallaría, y es lo que se quiere.
+const entorno = () => ({ TextDecoder, console });
 
 // ---- La medición -----------------------------------------------------------
-// Corre DENTRO del visor, con sus funciones. Los veredictos son la clase CSS que
-// pone celdaCalc(): exactamente el verde/rojo que ve el usuario en pantalla.
+// Corre junto al motor, pero solo usa su puerta, Motor.calcular(), y lee el
+// resultado como lo lee la pantalla. Los veredictos son los del motor (`v`):
+// exactamente el verde/rojo/ámbar que ve el usuario en pantalla.
 const MEDIR = new vm.Script(String.raw`(function (buf) {
   const t0 = Date.now();
-  const texto = decodificar(buf);
-  parsearBC3(texto);
-
-  const registros = {};
-  for (const r of separarRegistros(texto)) {
-    const t = r.length > 1 ? r[1].toUpperCase() : '?';
-    registros[t] = (registros[t] || 0) + 1;
-  }
+  const R = Motor.calcular(buf);
+  const CON = new Map(R.conceptos.map(c => [c.codigo, c]));
+  const get = cod => CON.get(cod);
+  // Cadena cruda del archivo → número, como el motor: coma o punto; vacío → 0.
+  const toNum = raw => { const s = String(raw ?? '').trim().replace(',', '.'); const v = parseFloat(s); return s && isFinite(v) ? v : 0; };
 
   // Caracteres que delatan una codificación mal elegida: controles C1,
   // dibujo de cajas de MS-DOS y el carácter de sustitución.
@@ -82,15 +69,15 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
   const tipos = { capitulo: 0, partida: 0, unitario: 0 };
   let raros = 0;
   const ejemplosRaros = [];
-  for (const c of P.conceptos.values()) {
+  for (const c of R.conceptos) {
     tipos[c.tipo] = (tipos[c.tipo] || 0) + 1;
     const n = ((c.resumen + c.texto).match(RARO) || []).length;
     if (n) { raros += n; if (ejemplosRaros.length < 10) ejemplosRaros.push({ cod: c.codigo, resumen: c.resumen }); }
   }
 
-  // calc-expl: ámbar, explicado por algo que el .bc3 no guarda: una opción de
+  // explicado: ámbar, explicado por algo que el .bc3 no guarda: una opción de
   // Presto (RedParc, CalcIndAlz) o un precio declarado sin sus líneas % (TCQ 6).
-  const veredicto = h => { const m = /calc-(ok|mal|solo|expl)/.exec(h || ''); return m ? (m[1] === 'expl' ? 'explicado' : m[1]) : 'vacio'; };
+  const veredicto = r => !r ? 'vacio' : r.v === 'expl' ? 'explicado' : r.v;
   const precio = { ok: 0, mal: 0, solo: 0, vacio: 0, explicado: 0 };
   const importe = { ok: 0, mal: 0, solo: 0, vacio: 0, explicado: 0 };
   const det = { precio: [], precioExpl: [], importe: [], importeExpl: [], medicion: [], explicada: [], ocultos: [], raros: ejemplosRaros };
@@ -113,73 +100,55 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
       if (vistas.has(cod)) return;
       vistas.add(cod);
       if (!c.hijos.length) { partidasSinDesc++; return; }
-      const v = veredicto(calcDeFila(cod, padre, c)); precio[v]++;
+      const v = veredicto(c.precio); precio[v]++;
       if (v === 'mal') det.precio.push({ cod, resumen: c.resumen, unidad: c.unidad,
-                                         archivo: toNum(c.precioRaw),
-                                         calc: K.cPartida === 'conCI' ? precioConCI(cod, true) : c.precioCalc });
+                                         archivo: toNum(c.precioRaw), calc: Number(c.precio.txt) });
       // Explicado porque el ~C es el precio sin las líneas % (explicaSinPct): en ámbar.
-      if (v === 'explicado') { const pc = precioContrastable(cod, c);
-        det.precioExpl.push({ cod, resumen: c.resumen, unidad: c.unidad, archivo: toNum(c.precioRaw), calc: pc.valor, sinPct: pc.sinPct }); }
+      if (v === 'explicado') det.precioExpl.push({ cod, resumen: c.resumen, unidad: c.unidad, archivo: toNum(c.precioRaw),
+                                                   calc: Number(c.precio.txt), sinPct: Number(c.precio.sinPct) });
       return;
     }
-    const v = veredicto(importeDeFila(cod, padre, c, n)); importe[v]++;
+    const f = get(padre).hijos[n - 1].fila;
+    const v = veredicto(f.importe); importe[v]++;
     if (v === 'mal') det.importe.push({ cod, padre, resumen: c.resumen,
-                                        archivo: toNum(c.precioRaw), calc: importeCalculado(cod, padre, n) });
+                                        archivo: toNum(c.precioRaw), calc: Number(f.importe.txt) });
     // Explicado por CalcIndAlz de Presto (explicaCalcIndAlz): en ámbar.
     if (v === 'explicado') det.importeExpl.push({ cod, padre, resumen: c.resumen, archivo: toNum(c.precioRaw),
-                                                  calc: importeCalculado(cod, padre, n), sinCI: importeCalculado(cod, padre, n, true) });
+                                                  calc: Number(f.importe.txt), sinCI: Number(f.importe.alz) });
     c.hijos.forEach((h, i) => recorrer(h.codigo, cod, prof + 1, i + 1));
   }
-  const raiz = get(P.raiz);
-  if (raiz) raiz.hijos.forEach((h, i) => recorrer(h.codigo, P.raiz, 0, i + 1));
+  const raiz = get(R.raiz);
+  if (raiz) raiz.hijos.forEach((h, i) => recorrer(h.codigo, R.raiz, 0, i + 1));
 
   // PEM: como renderStats(), suma de los capítulos de primer nivel.
   let pem = { calculado: null, archivo: raiz ? raiz.precioRaw : '', veredicto: 'vacio' };
   if (raiz && raiz.hijos.length) {
-    const dec = K.activo ? K.decImporte : 2;
-    let s = 0;
-    raiz.hijos.forEach((h, i) => { s += importeCalculado(h.codigo, P.raiz, i + 1); });
-    const v = redondea(s, dec);
-    const alz = explicaCalcIndAlz(v, raiz.precioRaw, () => {
-      let t = 0; raiz.hijos.forEach((h, i) => { t += importeCalculado(h.codigo, P.raiz, i + 1, true); });
-      return redondea(t, dec);
-    });
-    pem = { calculado: v.toFixed(dec), archivo: raiz.precioRaw,
-            veredicto: alz !== null ? 'explicado' : veredicto(celdaCalc(v, raiz.precioRaw, dec, 'PEM')) };
-    if (alz !== null) pem.sinCI = alz.toFixed(dec);
+    pem = { calculado: R.pem ? R.pem.txt : null, archivo: raiz.precioRaw, veredicto: veredicto(R.pem) };
+    if (R.pem && R.pem.v === 'expl') pem.sinCI = R.pem.alz;
   }
 
-  // Mediciones: total de las líneas (totalMedicion) contra el total del ~M.
-  // Con el mismo criterio que la pantalla (comprobarMedicion): cuadra si,
-  // redondeando como pide el ~K, reproduce el total declarado de la ~M.
-  // «Explicada»: no cuadra, pero la explica un redondeo propio de la partida
-  // (RedParc de Presto); en pantalla sale en ámbar. No cuenta ni como buena ni
-  // como mala.
-  // Cada ~M cuenta una vez: regM() guarda la misma medición con la clave
-  // «padre\línea» (si el archivo da posición) y con la de solo padre.
+  // Mediciones: la suma de las líneas contra el total que declara cada ~M (la
+  // comprobación del panel de detalle). Cuadra si, redondeando como pide el ~K,
+  // reproduce el total declarado. «Explicada»: no cuadra, pero la explica un
+  // redondeo propio de la partida (RedParc de Presto); en pantalla sale en
+  // ámbar. No cuenta ni como buena ni como mala. El motor da cada ~M una vez.
   const medicion = { ok: 0, mal: 0, explicada: 0, alzada: 0 };
-  for (const c of P.conceptos.values()) {
-    const contadas = new Set();
-    for (const [clave, med] of c.mediciones) {
-      if (contadas.has(med)) continue;
-      contadas.add(med);
-      const padre = clave.split('\\')[0];
-      if (!med.lineas.length) { medicion.alzada++; continue; }
-      if (String(med.totalRaw).trim() === '') continue;
-      const r = comprobarMedicion(med, med.totalRaw);
-      const fila = { cod: c.codigo, padre, resumen: c.resumen, unidad: c.unidad,
-                     archivo: toNum(med.totalRaw), calc: r.valor, lineas: med.lineas.length };
-      if (r.cuadra) medicion.ok++;
-      else if (r.redParc !== null) { medicion.explicada++; det.explicada.push({ ...fila, redParc: r.redParc }); }
-      else { medicion.mal++; det.medicion.push(fila); }
-    }
+  for (const m of R.mediciones) {
+    if (!m.lineas.length) { medicion.alzada++; continue; }
+    if (String(m.totalRaw).trim() === '') continue;
+    const r = m.comprobacion, c = get(m.codigo);
+    const fila = { cod: m.codigo, padre: m.padre, resumen: c.resumen, unidad: c.unidad,
+                   archivo: toNum(m.totalRaw), calc: r.v === 'nan' ? NaN : Number(r.txt), lineas: m.lineas.length };
+    if (r.v === 'ok') medicion.ok++;
+    else if (r.v === 'expl') { medicion.explicada++; det.explicada.push({ ...fila, redParc: r.redParc }); }
+    else { medicion.mal++; det.medicion.push(fila); }
   }
 
   return {
-    programa: P.programa, formato: P.version, obra: raiz ? String(raiz.resumen).slice(0, 100) : '',
-    raiz: P.raiz, raizSintetica: P.raiz === 'OBRA##', kActivo: K.activo, ci: P.ciRaw,
-    conceptos: P.conceptos.size, capitulo: tipos.capitulo, partida: tipos.partida, unitario: tipos.unitario,
-    registros, filas, ocultos, partidasSinDesc, raros, precio, importe, pem, medicion,
+    programa: R.programa, formato: R.version, obra: raiz ? String(raiz.resumen).slice(0, 100) : '',
+    raiz: R.raiz, raizSintetica: R.raiz === 'OBRA##', kActivo: R.calculo.kActivo, ci: R.ciRaw,
+    conceptos: R.conceptos.length, capitulo: tipos.capitulo, partida: tipos.partida, unitario: tipos.unitario,
+    registros: R.registros, filas, ocultos, partidasSinDesc, raros, precio, importe, pem, medicion,
     msTotal: Date.now() - t0, detalle: det,
   };
 })`);
@@ -187,7 +156,7 @@ const MEDIR = new vm.Script(String.raw`(function (buf) {
 function evaluar(archivo) {
   const buf = readFileSync(join(DATOS, archivo));
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  const ctx = vm.createContext(navegadorFalso());   // contexto limpio por archivo
+  const ctx = vm.createContext(entorno());   // contexto limpio por archivo
   let r;
   try {
     CODIGO.runInContext(ctx);
@@ -256,8 +225,8 @@ function estado(cambios, antes, ahora) {
 function commitActual() {
   try {
     const h = execSync('git rev-parse --short HEAD', { cwd: RAIZ }).toString().trim();
-    const sucio = execSync('git status --porcelain -- prescal.html', { cwd: RAIZ }).toString().trim();
-    return h + (sucio ? ' + cambios sin commitear en prescal.html' : '');
+    const sucio = execSync('git status --porcelain -- motor.js', { cwd: RAIZ }).toString().trim();
+    return h + (sucio ? ' + cambios sin commitear en motor.js' : '');
   } catch { return '?'; }
 }
 
@@ -278,7 +247,7 @@ for (const f of archivos) {
   const cambios = antes ? comparar(antes, ahora) : [];
   fichas.push({ f, ahora, cambios, estado: estado(cambios, antes, ahora) });
 }
-const codigo = otroVisor ? VISOR : commitActual();
+const codigo = otroMotor ? MOTOR : commitActual();
 const cuenta = k => fichas.filter(x => x.estado === k).length;
 const resumenEstados = `${cuenta('igual')} iguales · ${cuenta('MEJORA')} mejoran · ${cuenta('PEOR')} empeoran · ` +
                        `${cuenta('REVISAR')} a revisar · ${cuenta('NUEVO')} nuevos · ${cuenta('ERROR')} con error`;

@@ -17,8 +17,9 @@ y enseña lo que no cuadra. Es la base de un producto más grande: primero un
 visor que no falle, después un gestor de presupuestos. Dónde estamos y qué
 viene: `docs/roadmap.md`.
 
-Hoy es un único archivo, `prescal.html` (HTML, CSS y JavaScript sin
-dependencias), publicado en GitHub Pages.
+Hoy son dos archivos sin dependencias, publicados en GitHub Pages: el motor,
+`motor.js` (lee y calcula), y la pantalla, `prescal.html` (pinta lo que
+calcula el motor). Los dos corren en el navegador.
 
 ## Reglas que no se negocian
 
@@ -60,8 +61,10 @@ dependencias), publicado en GitHub Pages.
    visor no arregla presupuestos, los delata.
 3. **El visor no escribe**: ni al `.bc3`, ni a disco, ni a un servidor. El
    gestor sí escribirá; cuándo y cómo se decide en el roadmap.
-4. **Un solo HTML, sin dependencias ni CDN**, mientras no se decida otra cosa
-   (decisión D7 del roadmap).
+4. **Sin dependencias ni CDN**, mientras no se decida otra cosa (decisión D7
+   del roadmap). El motor (`motor.js`) lee y calcula, y no toca la página; la
+   pantalla (`prescal.html`) solo pinta su resultado, sin calcular nada. Lo que
+   decide si algo cuadra (el veredicto) va en el motor.
 5. **Los presupuestos de prueba no se suben a GitHub**: viven en
    `tests/presupuestos/`, fuera de git. Fuera de eso no hay restricción: se pueden
    enviar al servidor del motor o a cualquier otro servicio.
@@ -96,7 +99,8 @@ dependencias), publicado en GitHub Pages.
 
 | | |
 |---|---|
-| `prescal.html` | el programa |
+| `motor.js` | el motor: lee el `.bc3` y lo calcula; una sola puerta, `Motor.calcular()` |
+| `prescal.html` | la pantalla: pinta lo que devuelve el motor |
 | `index.html` | redirige a `prescal.html` (GitHub Pages sirve la raíz); conserva `?file=` |
 | `README.md` | qué es y cómo se usa, para quien llega al proyecto |
 | `docs/roadmap.md` | dónde estamos, qué falta y qué viene (producto) |
@@ -115,8 +119,9 @@ repositorio sea público:** `docs/roadmap.md`, `docs/formato-bc3.md` y
 
 ## Mapa del código
 
-Las funciones principales de `prescal.html`, y en qué capítulo de
-`docs/formato-bc3.md` está explicada cada cosa:
+Las funciones principales del motor, `motor.js`, y en qué capítulo de
+`docs/formato-bc3.md` está explicada cada cosa. Al final de `motor.js`,
+«El resultado» explica qué devuelve `calcular()`:
 
 | Función | Qué hace | Capítulo de `docs/formato-bc3.md` |
 |---|---|---|
@@ -130,13 +135,15 @@ Las funciones principales de `prescal.html`, y en qué capítulo de
 | `calcularPrecios()` | Coste directo de cada partida | 10. El precio de una partida |
 | `precioConCI()` | Precio con costes indirectos | 10. El precio de una partida |
 | `CADENAS`, `K.cadena`, `K.cPartida` | Las excepciones por programa | 14. Las excepciones de Prescal |
+| `calcular()`, `armarResultado()` | La puerta del motor: todo lo que enseña la pantalla, con su veredicto | — |
 
 ## Probar un cambio
 
-- Antes de subir un cambio de `prescal.html`: `node tests/comprobar.mjs`, con
+- Antes de subir un cambio de `motor.js`: `node tests/comprobar.mjs`, con
   el protocolo de `tests/README.md`. Nada que salga `PEOR` se sube sin
   entender por qué y sin decírselo al usuario.
-- En el navegador: `python -m http.server 8741 --bind 127.0.0.1` y abrir
+- El banco no mira la pantalla: un cambio de `prescal.html` se prueba en el
+  navegador. Con `python -m http.server 8741 --bind 127.0.0.1`, abrir
   `http://127.0.0.1:8741/prescal.html?file=tests/presupuestos/<archivo>`.
   Recargar forzando, porque el servidor guarda en caché la versión anterior.
 - Un valor declarado se comprueba contra el archivo crudo, con grep.

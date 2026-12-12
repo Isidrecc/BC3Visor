@@ -20,7 +20,8 @@ después un gestor de presupuestos.
 ## Cómo se usa
 
 Abre `prescal.html` en el navegador y arrastra encima un archivo `.bc3`, o usa
-«Abrir BC3». No necesita instalación ni internet.
+«Abrir BC3». No necesita instalación ni internet. `prescal.html` es la
+pantalla, y necesita al lado `motor.js`, que es el que lee y calcula.
 
 ## Qué enseña
 
