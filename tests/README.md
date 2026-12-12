@@ -194,7 +194,9 @@ medición interna ya no se toman por capítulos».
 
 **6. Subir.** Con el `git push` se publica. Comprobarlo en
 `https://isidrecc.github.io/BC3Visor/` recargando con Ctrl+F5 (GitHub guarda la
-página en caché 10 minutos).
+página en caché 10 minutos). Si el cambio toca `motor.js`, subirlo también a
+Scaleway (sección 6): si no, el motor del servidor se queda con la versión
+anterior.
 
 ---
 
@@ -228,3 +230,31 @@ node tests/comprobar.mjs --motor=otro.js      probar otra versión del motor sin
 - Cuando algo empeora, el script acaba con código de salida 1. Eso permitirá, si
   algún día se quiere, que git impida subir un cambio que rompe algo.
 - Tarda unos 8 segundos con los 30 presupuestos (29 reales y el ejemplo oficial).
+
+---
+
+## 6. El motor en Scaleway
+
+El motor también corre en Scaleway, detrás de una puerta, `servidor/handler.js`:
+recibe el `.bc3` comprimido, llama a `Motor.calcular()` y devuelve el resultado
+en JSON comprimido. No guarda nada. La pantalla todavía no lo usa.
+
+`tests/probar-servidor.mjs` manda cada `.bc3` de `tests/casos` y de
+`tests/presupuestos` a la puerta y compara la respuesta, letra a letra, con lo
+que da `Motor.calcular()` en el ordenador. Todo tiene que salir `igual`.
+
+```
+node tests/probar-servidor.mjs          la puerta en el ordenador, sin red
+node tests/probar-servidor.mjs <url>    el motor ya subido a Scaleway, con sus tiempos
+```
+
+Para subirlo, desde la raíz del proyecto (en PowerShell):
+
+```
+powershell -ExecutionPolicy Bypass -File servidor/desplegar.ps1
+```
+
+El script prueba antes la puerta en el ordenador y no sube nada si algo no sale
+`igual`. Al subir, fija cada vez los límites contra abusos: como mucho 1 copia
+del motor a la vez, 1 GB de memoria y 30 s por cálculo. Al final escribe la
+dirección del motor, que no se guarda en git.

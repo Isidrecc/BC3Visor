@@ -19,7 +19,8 @@ viene: `docs/roadmap.md`.
 
 Hoy son dos archivos sin dependencias, publicados en GitHub Pages: el motor,
 `motor.js` (lee y calcula), y la pantalla, `prescal.html` (pinta lo que
-calcula el motor). Los dos corren en el navegador.
+calcula el motor). Los dos corren en el navegador. El motor también está
+subido a Scaleway (`servidor/`), pero la pantalla todavía no lo usa.
 
 ## Reglas que no se negocian
 
@@ -102,6 +103,8 @@ calcula el motor). Los dos corren en el navegador.
 | `motor.js` | el motor: lee el `.bc3` y lo calcula; una sola puerta, `Motor.calcular()` |
 | `prescal.html` | la pantalla: pinta lo que devuelve el motor |
 | `index.html` | redirige a `prescal.html` (GitHub Pages sirve la raíz); conserva `?file=` |
+| `servidor/handler.js` | la puerta del motor en Scaleway: recibe el `.bc3`, devuelve lo que da `Motor.calcular()` y no guarda nada |
+| `servidor/desplegar.ps1` | sube el motor a Scaleway, con los límites contra abusos |
 | `README.md` | qué es y cómo se usa, para quien llega al proyecto |
 | `docs/roadmap.md` | dónde estamos, qué falta y qué viene (producto) |
 | `docs/formato-bc3.md` | cómo funciona el BC3 y lo comprobado, para el usuario |
@@ -109,6 +112,7 @@ calcula el motor). Los dos corren en el navegador.
 | `docs/referencias/` | norma FIEBDC (2016, 2020, 2024 y su ejemplo calculado del `~K`) y páginas de otros visores |
 | `tests/README.md` | cómo se prueba un cambio, y qué cubre cada presupuesto de prueba |
 | `tests/comprobar.mjs` | el banco de pruebas |
+| `tests/probar-servidor.mjs` | comprueba que la puerta del servidor da lo mismo que el motor |
 | `tests/casos/` | BC3 inventados para pasar por Presto |
 | `tests/presupuestos/` | los presupuestos reales de prueba, su informe y su línea base |
 
@@ -142,6 +146,9 @@ Las funciones principales del motor, `motor.js`, y en qué capítulo de
 - Antes de subir un cambio de `motor.js`: `node tests/comprobar.mjs`, con
   el protocolo de `tests/README.md`. Nada que salga `PEOR` se sube sin
   entender por qué y sin decírselo al usuario.
+- Un cambio de `motor.js` o de `servidor/` se sube también a Scaleway, con
+  `servidor/desplegar.ps1` (`tests/README.md`, sección 6). La dirección del
+  motor no se escribe en git.
 - El banco no mira la pantalla: un cambio de `prescal.html` se prueba en el
   navegador. Con `python -m http.server 8741 --bind 127.0.0.1`, abrir
   `http://127.0.0.1:8741/prescal.html?file=tests/presupuestos/<archivo>`.
