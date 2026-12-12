@@ -1,7 +1,7 @@
 # Protocolo de pruebas
 
 Cada cambio en el motor (`motor.js`, lee y calcula) puede arreglar un
-presupuesto y romper otro sin que se note. Y cada `git push` se publica en GitHub Pages en unos 30 segundos.
+presupuesto y romper otro sin que se note. Y en cuanto se sube a Scaleway, lo usa la web.
 Este protocolo dice cómo comprobar un cambio contra todos los presupuestos de
 prueba **antes** de subirlo, y qué hacer con lo que salga.
 
@@ -192,11 +192,9 @@ Y hacer el commit diciendo **qué ha cambiado en la línea base y por qué**. Po
 ejemplo: «Bulevar: capítulos que cuadran 22/39 → 39/39, las partidas con
 medición interna ya no se toman por capítulos».
 
-**6. Subir.** Con el `git push` se publica. Comprobarlo en
-`https://isidrecc.github.io/BC3Visor/` recargando con Ctrl+F5 (GitHub guarda la
-página en caché 10 minutos). Si el cambio toca `motor.js`, subirlo también a
-Scaleway (sección 6): si no, el motor del servidor se queda con la versión
-anterior.
+**6. Subir.** El `git push` guarda el cambio en GitHub. La web lo usa cuando el
+motor se sube a Scaleway (sección 6). Comprobarlo en
+`https://prescal.3-isor.workers.dev`, recargando con Ctrl+F5.
 
 ---
 
@@ -237,7 +235,7 @@ node tests/comprobar.mjs --motor=otro.js      probar otra versión del motor sin
 
 El motor también corre en Scaleway, detrás de una puerta, `servidor/handler.js`:
 recibe el `.bc3` comprimido, llama a `Motor.calcular()` y devuelve el resultado
-en JSON comprimido. No guarda nada. La pantalla todavía no lo usa.
+en JSON comprimido. No guarda nada. Es el motor que usa la web.
 
 `tests/probar-servidor.mjs` manda cada `.bc3` de `tests/casos` y de
 `tests/presupuestos` a la puerta y compara la respuesta, letra a letra, con lo
@@ -257,4 +255,5 @@ powershell -ExecutionPolicy Bypass -File servidor/desplegar.ps1
 El script prueba antes la puerta en el ordenador y no sube nada si algo no sale
 `igual`. Al subir, fija cada vez los límites contra abusos: como mucho 1 copia
 del motor a la vez, 1 GB de memoria y 30 s por cálculo. Al final escribe la
-dirección del motor, que no se guarda en git.
+dirección del motor, la misma que la pantalla lleva escrita en `MOTOR`
+(`prescal.html`).

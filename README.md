@@ -11,17 +11,21 @@
 
 ## Qué es
 
-Un visor de presupuestos BC3 (formato FIEBDC-3) que se abre en el navegador. El
-archivo se lee en tu ordenador y no se sube a ningún sitio.
+Un visor de presupuestos BC3 (formato FIEBDC-3) que se abre en el navegador.
+Para calcularlo, el archivo se envía a nuestro servidor, en París (Scaleway),
+se calcula y se borra: no se guarda ni el archivo ni el resultado.
 
 Es la primera parte de un proyecto más grande: primero un visor que no falle,
 después un gestor de presupuestos.
 
 ## Cómo se usa
 
-Abre `prescal.html` en el navegador y arrastra encima un archivo `.bc3`, o usa
-«Abrir BC3». No necesita instalación ni internet. `prescal.html` es la
-pantalla, y necesita al lado `motor.js`, que es el que lee y calcula.
+Entra en <https://prescal.3-isor.workers.dev> y arrastra encima un archivo
+`.bc3`, o usa «Abrir BC3». No necesita instalación, pero sí internet.
+
+Son dos partes: la pantalla, `prescal.html`, que se publica en Cloudflare, y
+el motor, `motor.js`, que lee y calcula en Scaleway. La pantalla le manda el
+archivo al motor y pinta lo que le devuelve.
 
 ## Qué enseña
 
@@ -56,7 +60,12 @@ ordenador:
 python -m http.server 8741 --bind 127.0.0.1
 ```
 
-y abre `http://127.0.0.1:8741/prescal.html?file=ruta/al/archivo.bc3`.
+y abre `http://127.0.0.1:8741/prescal.html?file=ruta/al/archivo.bc3`. Calcula
+con el motor de Scaleway; añadiendo `&motor=local`, con el `motor.js` de la
+carpeta, para probar un cambio del motor antes de subirlo.
+
+Para publicar, en PowerShell: `servidor/desplegar.ps1` sube el motor a Scaleway
+y `web/publicar.ps1` publica la pantalla en Cloudflare.
 
 - **`--bind 127.0.0.1` es obligatorio**: sin él, la carpeta queda a la vista de
   cualquiera en la misma red.

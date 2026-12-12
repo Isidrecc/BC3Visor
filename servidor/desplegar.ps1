@@ -13,8 +13,9 @@
 #   4. Fija los límites cada vez (protección 1 contra abusos, roadmap 1.3):
 #      como mucho 1 copia a la vez, la memoria pedida y 30 s por cálculo. En
 #      Scaleway el procesador va con la memoria: 1 GB da algo más de media CPU.
-#   5. Escribe la dirección del motor. No se guarda en git: mientras la web no
-#      la use, mejor que no se sepa.
+#   5. Escribe la dirección del motor. La pantalla la lleva escrita (MOTOR, en
+#      prescal.html): si un día cambiara, hay que cambiarla allí y publicar la
+#      pantalla con web/publicar.ps1.
 param([int]$Memoria = 1024)
 
 $ErrorActionPreference = 'Stop'

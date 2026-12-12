@@ -1,0 +1,9 @@
+// Prescal · la web en Cloudflare (Workers, solo archivos estáticos).
+// Publica la pantalla y nada más: ni el motor, ni las pruebas, ni los
+// documentos. web/publicar.ps1 copia a dist/ los archivos de la pantalla y
+// publica esa carpeta.
+{
+  "name": "prescal",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "../dist" }
+}

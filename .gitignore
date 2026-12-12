@@ -27,8 +27,10 @@ docs/imagenes/
 docs/negocio/
 docs/roadmap.md
 
-# Despliegue: copia generada de prescal.html y caché de Firebase
+# Despliegue: la copia de la pantalla que publica web/publicar.ps1 en
+# Cloudflare, la caché de wrangler y la de Firebase
 dist/
+.wrangler/
 .firebase/
 
 # Sistema y editores

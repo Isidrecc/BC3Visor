@@ -17,10 +17,10 @@ y enseña lo que no cuadra. Es la base de un producto más grande: primero un
 visor que no falle, después un gestor de presupuestos. Dónde estamos y qué
 viene: `docs/roadmap.md`.
 
-Hoy son dos archivos sin dependencias, publicados en GitHub Pages: el motor,
-`motor.js` (lee y calcula), y la pantalla, `prescal.html` (pinta lo que
-calcula el motor). Los dos corren en el navegador. El motor también está
-subido a Scaleway (`servidor/`), pero la pantalla todavía no lo usa.
+Hoy son dos archivos sin dependencias: el motor, `motor.js` (lee y calcula),
+que corre en Scaleway (`servidor/`), y la pantalla, `prescal.html` (pinta lo
+que calcula el motor), publicada en Cloudflare (`web/`). La pantalla manda el
+`.bc3` al motor y pinta lo que le devuelve; `motor.js` no viaja con la página.
 
 ## Reglas que no se negocian
 
@@ -61,7 +61,8 @@ subido a Scaleway (`servidor/`), pero la pantalla todavía no lo usa.
    el visor, y tiene que verse que lo es. Si no cuadran, se enseña en rojo: el
    visor no arregla presupuestos, los delata.
 3. **El visor no escribe**: ni al `.bc3`, ni a disco, ni a un servidor. El
-   gestor sí escribirá; cuándo y cómo se decide en el roadmap.
+   `.bc3` va al motor solo para calcularlo: el motor calcula y borra, sin
+   guardar nada. El gestor sí escribirá; cuándo y cómo se decide en el roadmap.
 4. **Sin dependencias ni CDN**, mientras no se decida otra cosa (decisión D7
    del roadmap). El motor (`motor.js`) lee y calcula, y no toca la página; la
    pantalla (`prescal.html`) solo pinta su resultado, sin calcular nada. Lo que
@@ -102,7 +103,8 @@ subido a Scaleway (`servidor/`), pero la pantalla todavía no lo usa.
 |---|---|
 | `motor.js` | el motor: lee el `.bc3` y lo calcula; una sola puerta, `Motor.calcular()` |
 | `prescal.html` | la pantalla: pinta lo que devuelve el motor |
-| `index.html` | redirige a `prescal.html` (GitHub Pages sirve la raíz); conserva `?file=` |
+| `index.html` | redirige a `prescal.html` (la web sirve la raíz); conserva `?file=` |
+| `web/publicar.ps1`, `web/wrangler.jsonc` | publican la pantalla en Cloudflare (`prescal.html` e `index.html`, nada más) |
 | `servidor/handler.js` | la puerta del motor en Scaleway: recibe el `.bc3`, devuelve lo que da `Motor.calcular()` y no guarda nada |
 | `servidor/desplegar.ps1` | sube el motor a Scaleway, con los límites contra abusos |
 | `README.md` | qué es y cómo se usa, para quien llega al proyecto |
@@ -146,11 +148,15 @@ Las funciones principales del motor, `motor.js`, y en qué capítulo de
 - Antes de subir un cambio de `motor.js`: `node tests/comprobar.mjs`, con
   el protocolo de `tests/README.md`. Nada que salga `PEOR` se sube sin
   entender por qué y sin decírselo al usuario.
-- Un cambio de `motor.js` o de `servidor/` se sube también a Scaleway, con
-  `servidor/desplegar.ps1` (`tests/README.md`, sección 6). La dirección del
-  motor no se escribe en git.
+- Un cambio de `motor.js` o de `servidor/` no llega a la web hasta que se sube
+  a Scaleway, con `servidor/desplegar.ps1` (`tests/README.md`, sección 6). Un
+  cambio de `prescal.html` no llega hasta que se publica en Cloudflare, con
+  `web/publicar.ps1`. El `git push` no publica en Cloudflare (mientras el
+  repositorio sea público, sí publica la copia de GitHub Pages).
 - El banco no mira la pantalla: un cambio de `prescal.html` se prueba en el
   navegador. Con `python -m http.server 8741 --bind 127.0.0.1`, abrir
-  `http://127.0.0.1:8741/prescal.html?file=tests/presupuestos/<archivo>`.
+  `http://127.0.0.1:8741/prescal.html?file=tests/presupuestos/<archivo>`: la
+  página calcula con el motor de Scaleway. Con `&motor=local`, con el
+  `motor.js` de la carpeta, para ver un cambio del motor antes de subirlo.
   Recargar forzando, porque el servidor guarda en caché la versión anterior.
 - Un valor declarado se comprueba contra el archivo crudo, con grep.

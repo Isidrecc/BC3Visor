@@ -40,7 +40,7 @@ function cargarMotor() {
 const MAX_BC3 = 50 * 1024 * 1024;
 
 // Permiso para que el navegador llame desde otra web (CORS). Hoy, cualquier
-// web; al publicar se limita a la de Prescal (roadmap 1.3).
+// web. Limitarlo a la de Prescal es parte del estudio de abusos (roadmap 1.3).
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',

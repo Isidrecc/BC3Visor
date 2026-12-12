@@ -23,6 +23,11 @@ button{cursor:pointer;font-family:inherit}
 .upload-box:hover,.upload-box.drag{border-color:var(--accent);background:var(--accent-soft)}
 .upload-box h2{font-size:20px;font-weight:600;margin-bottom:8px}.upload-box p{color:var(--text-dim);font-size:14px;margin-bottom:24px}
 .upload-box .nota{font-size:12px;color:var(--text-muted);margin-top:20px;margin-bottom:0}
+.upload-box .nota+.nota{margin-top:8px}
+.calculando{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35)}
+.calculando[hidden]{display:none}
+.calculando-caja{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:24px 32px;box-shadow:var(--shadow);text-align:center;font-size:15px;font-weight:600;color:var(--text)}
+.calculando-caja small{display:block;margin-top:6px;font-size:12px;font-weight:400;color:var(--text-dim)}
 .main{display:flex;height:calc(100vh - 56px - 61px);overflow:hidden}
 .tree-panel{width:62%;min-width:480px;border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
 .detail-panel{flex:1;overflow-y:auto;padding:20px 24px;min-width:380px}
@@ -114,6 +119,7 @@ button{cursor:pointer;font-family:inherit}
     <h2>Abre un archivo BC3</h2><p>Arrastra aquí o haz clic</p>
     <button class="btn btn-accent">Seleccionar archivo</button>
     <p class="nota">El visor no modifica el archivo. Enseña lo que declara y, al lado, lo que sale de recalcularlo.</p>
+    <p class="nota">Para calcularlo, el archivo se envía a nuestro servidor, en París (Scaleway). Se calcula y se borra: no guardamos ni el archivo ni el resultado.</p>
   </div>
 </div>
 <div id="mainApp" style="display:none">
@@ -135,13 +141,16 @@ button{cursor:pointer;font-family:inherit}
   </div>
 </div>
 <div id="avisoPop" class="aviso-pop" role="tooltip" hidden></div>
+<div id="calculando" class="calculando" role="status" hidden>
+  <div class="calculando-caja">Calculando…<small>Si el servidor estaba parado, tarda unos segundos más.</small></div>
+</div>
 
-<script src="motor.js"></script>
 <script>
 'use strict';
 /* ============================================================================
-   Prescal · la pantalla. Pinta el resultado del motor (motor.js) y nada más:
-   no lee el archivo ni calcula. Nunca escribe en el archivo.
+   Prescal · la pantalla. Pinta el resultado del motor y nada más: no lee el
+   archivo ni calcula. Nunca escribe en el archivo. El motor (motor.js) no
+   viaja con la página: calcula en Scaleway (ver «El motor», abajo).
 
    REGLA: cada número es DECLARADO o CALCULADO, y se distinguen siempre.
    - Declarado: cadena tal cual viene del archivo (campos *Raw). La única
@@ -150,8 +159,53 @@ button{cursor:pointer;font-family:inherit}
      en verde si cuadra con lo declarado y en rojo si no.
    ==========================================================================*/
 
+// ---- El motor ------------------------------------------------------------------
+// El motor calcula en Scaleway (servidor/handler.js, con motor.js dentro). La
+// página le manda el .bc3 comprimido y recibe lo mismo que daría
+// Motor.calcular(): todo ya calculado y con su veredicto. La dirección es la
+// que escribe servidor/desplegar.ps1 al subir el motor.
+const MOTOR='https://prescalni3jktzd-motor.functions.fnc.fr-par.scw.cloud';
+// Para probar un cambio de motor.js antes de subirlo a Scaleway: abrir la
+// página en el ordenador (127.0.0.1 o localhost) con ?motor=local, y calcula el
+// motor.js de la carpeta, en el navegador. En cualquier otra dirección no hace
+// nada, para que nadie pueda cambiar con un enlace adónde va el archivo.
+const MOTOR_LOCAL=/^(127\.0\.0\.1|localhost)$/.test(location.hostname)
+  && new URLSearchParams(location.search).get('motor')==='local';
+
+async function pedirAlMotor(bytes,url=MOTOR){
+  if(MOTOR_LOCAL){
+    if(typeof Motor==='undefined') await cargarScript('motor.js');
+    return Motor.calcular(bytes);
+  }
+  // Comprimido con lo que ya trae el navegador: Scaleway no admite más de 6 MiB
+  // por envío, y comprimido un .bc3 se queda en una cuarta o quinta parte.
+  const gz=await new Response(new Blob([bytes]).stream()
+    .pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  let r;
+  try{
+    r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:gz});
+  }catch(err){
+    throw new Error('No se ha podido conectar con el servidor. Comprueba la conexión a internet.');
+  }
+  if(!r.ok){
+    let msg='';
+    try{ msg=(await r.json()).error||''; }catch(e){}
+    if(!msg) msg=r.status===413 ? 'El archivo es demasiado grande para el servidor.'
+                                : 'El servidor ha contestado con un error ('+r.status+').';
+    throw new Error(msg);
+  }
+  return r.json();   // el navegador la descomprime solo (Content-Encoding: gzip)
+}
+function cargarScript(src){
+  return new Promise((ok,ko)=>{
+    const s=document.createElement('script');
+    s.src=src; s.onload=ok; s.onerror=()=>ko(new Error('No se ha podido cargar '+src+'.'));
+    document.head.appendChild(s);
+  });
+}
+
 // ---- El resultado del motor --------------------------------------------------
-let R=null;            // lo que devuelve Motor.calcular(): ver «El resultado» en motor.js
+let R=null;            // lo que devuelve el motor: ver «El resultado» en motor.js
 let CON=new Map();     // código → concepto de R
 const get=cod=>CON.get(cod);
 function usarResultado(r){ R=r; CON=new Map(r.conceptos.map(c=>[c.codigo,c])); }
@@ -275,26 +329,33 @@ function celdaSinPct(r,declaradoRaw,queEs){
 }
 
 // ---- Carga -----------------------------------------------------------------
+// Manda el archivo al motor y pinta lo que vuelve. Mientras espera, el aviso
+// «Calculando…». Si se abre otro archivo antes de que llegue la respuesta,
+// solo cuenta el último.
+let pedido=0;
+async function abrir(bytes,nombre){
+  const este=++pedido, aviso=document.getElementById('calculando');
+  aviso.hidden=false;
+  let r, fallo=null;
+  try{ r=await pedirAlMotor(bytes); }catch(err){ fallo=err; }
+  if(este!==pedido) return;
+  aviso.hidden=true;
+  if(fallo){ alert('No se ha podido calcular '+nombre+'.\n\n'+fallo.message); return; }
+  usarResultado(r);
+  document.getElementById('fileName').textContent=nombre;
+  mostrarApp();
+}
 function cargarArchivo(file){
   const fr=new FileReader();
-  fr.onload=()=>{
-    try{
-      usarResultado(Motor.calcular(fr.result));
-    }catch(err){
-      alert('No se pudo leer el archivo: '+err.message);
-      return;
-    }
-    document.getElementById('fileName').textContent=file.name;
-    mostrarApp();
-  };
+  fr.onload=()=>abrir(fr.result,file.name);
+  fr.onerror=()=>alert('No se ha podido leer '+file.name+'.');
   fr.readAsArrayBuffer(file);
 }
 // Carga por URL (?file=...) — útil sirviendo la carpeta por http para probar
 async function cargarURL(url){
   const r=await fetch(url);
-  usarResultado(Motor.calcular(await r.arrayBuffer()));
-  document.getElementById('fileName').textContent=url.split('/').pop();
-  mostrarApp();
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  await abrir(await r.arrayBuffer(),url.split('/').pop());
 }
 
 let seleccion=null;        // {codigo, padre, linea}: linea en el ~D del padre
